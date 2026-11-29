@@ -92,6 +92,26 @@ PRODUCTS = [
         'contributors': ['GI-KACE TEAM'],
         'sponsors': ['MasterCard Foundation'],
     },
+    {
+        'slug': 'romul',
+        'title': 'Rōmul',
+        'client': 'Rōmul',
+        'live_url': 'https://romul.co',
+        'status': ProductStatus.LAUNCHED.name,
+        'order': 5,
+        'summary': 'An online store for a perfume oil brand in Spintex, Accra.',
+        'body': (
+            'Rōmul sells luxury perfume oils, mixed and hand-finished in Accra, '
+            'to customers in Ghana and the USA. The store offers card and mobile '
+            'money payment through Paystack, customer accounts, order tracking, '
+            'reviews and a short scent quiz that recommends fragrances. It also '
+            'presents the Perfume Bar service for events.'
+        ),
+        'tags': ['E-commerce'],
+        'is_featured': False,
+        'contributors': [],
+        'sponsors': [],
+    },
 ]
 
 
