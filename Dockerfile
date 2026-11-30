@@ -21,6 +21,11 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     STATIC_STORAGE=LOCAL
 
+# Used only when RUN_WORKER=1 and no REDIS_URL is given (see entrypoint).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends redis-server \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --system --uid 1000 --create-home app
 
 COPY --from=builder /app/.venv /app/.venv
