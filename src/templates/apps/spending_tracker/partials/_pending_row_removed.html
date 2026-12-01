@@ -1,2 +1,4 @@
-<div id="pending-occurrence-{{ occurrence_pk }}" hx-swap-oob="delete"></div>
+{% for occurrence_pk in occurrence_pks %}
+    <div id="pending-occurrence-{{ occurrence_pk }}" hx-swap-oob="delete"></div>
+{% endfor %}
 {% include 'apps/spending_tracker/partials/_pending_summary.html' with oob=True %}

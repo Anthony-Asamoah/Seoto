@@ -5,9 +5,16 @@
     {% if pending_total %}
         <div class="d-flex justify-content-between align-items-baseline mb-1" data-flip-key="pending-heading">
             <h4 class="mb-0">Pending Approval ({{ pending_total }})</h4>
-            {% if pending_total > pending_occurrences|length %}
-                <a href="{% url 'spending_tracker:pending_occurrences' %}" class="see-all-link">See all <i class="fas fa-chevron-right"></i></a>
-            {% endif %}
+            <div class="pending-heading-actions">
+                {% if pending_total > 1 %}
+                    <button type="button" class="clear-pending-btn" data-clear-pending-open aria-haspopup="dialog">
+                        <i class="fas fa-broom"></i> Clear all
+                    </button>
+                {% endif %}
+                {% if pending_total > pending_occurrences|length %}
+                    <a href="{% url 'spending_tracker:pending_occurrences' %}" class="see-all-link">See all <i class="fas fa-chevron-right"></i></a>
+                {% endif %}
+            </div>
         </div>
         <p class="row-hint touch-only" data-flip-key="pending-hint">Tap a row to review · swipe left to skip</p>
         {% for occurrence in pending_occurrences %}

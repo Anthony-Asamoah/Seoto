@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.db import transaction as db_transaction
 from django.db.models import Q
@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 # Safety cap on catch-up iterations in a single call (e.g. a schedule that was
 # paused for a long time), well over a year of daily occurrences.
 MAX_OCCURRENCES_PER_RUN = 366
+
+BULK_SKIP_UNDO_WINDOW = timedelta(minutes=2)
 
 
 def create_transaction_from_recurring(recurring_transaction, scheduled_date):
@@ -131,3 +133,34 @@ def process_all_due_recurring_transactions(now=None):
         processed += 1
 
     return processed
+
+
+def skip_pending_occurrences(user, occurrence_ids, now=None):
+    """Dismiss the user's still-pending occurrences among `occurrence_ids`; returns the ids actually skipped."""
+    now = now or timezone.now()
+    with db_transaction.atomic():
+        skipped_ids = list(
+            RecurringTransactionOccurrence.objects.select_for_update(skip_locked=True)
+            .filter(
+                pk__in=occurrence_ids,
+                recurring_transaction__user=user,
+                status=RecurringOccurrenceStatusChoices.PENDING,
+            )
+            .values_list('pk', flat=True)
+        )
+        RecurringTransactionOccurrence.objects.filter(pk__in=skipped_ids).update(
+            status=RecurringOccurrenceStatusChoices.DISMISSED, resolved_at=now,
+        )
+    return skipped_ids
+
+
+def restore_skipped_occurrences(user, occurrence_ids, now=None):
+    """Undo a recent bulk skip: put the user's just-dismissed occurrences back to pending; returns how many."""
+    now = now or timezone.now()
+    return RecurringTransactionOccurrence.objects.filter(
+        pk__in=occurrence_ids,
+        recurring_transaction__user=user,
+        status=RecurringOccurrenceStatusChoices.DISMISSED,
+        transaction__isnull=True,
+        resolved_at__gte=now - BULK_SKIP_UNDO_WINDOW,
+    ).update(status=RecurringOccurrenceStatusChoices.PENDING, resolved_at=None)

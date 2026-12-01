@@ -16,6 +16,8 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import strip_tags
+from django.utils.text import Truncator
 from django.views.decorators.http import require_http_methods
 
 from common.pagination import apply_view_pagination
@@ -26,7 +28,8 @@ from .models import (
     Account, Transaction, Category, Tag, UserPreferences, CURRENCY_SYMBOLS, TransactionModeChoices,
     RecurringTransaction, RecurringTransactionOccurrence, RecurringOccurrenceStatusChoices,
 )
-from .services import process_due_occurrences
+from .services import process_due_occurrences, restore_skipped_occurrences, skip_pending_occurrences
+from .templatetags.spending_extras import relative_date
 
 # Configure logger
 logger = logging.getLogger(__name__)
@@ -1744,7 +1747,7 @@ def _pending_occurrences_for(user):
     return RecurringTransactionOccurrence.objects.filter(
         recurring_transaction__user=user,
         status=RecurringOccurrenceStatusChoices.PENDING,
-    ).select_related('recurring_transaction').order_by('-scheduled_date', '-pk')
+    ).select_related('recurring_transaction', 'recurring_transaction__account').order_by('-scheduled_date', '-pk')
 
 
 def _pending_preview_context(user):
@@ -1773,12 +1776,29 @@ def _is_pending_page(request):
     return urlparse(current_url).path == reverse('spending_tracker:pending_occurrences')
 
 
-def _pending_section_response(request, occurrence_pk, toast=None, close_modal=False):
+def _pending_page_context(user, cursor=None):
+    pending = _pending_occurrences_for(user)
+    page = list((_after_occurrence_cursor(pending, cursor) if cursor else pending)[:PENDING_PAGE_SIZE + 1])
+    has_next = len(page) > PENDING_PAGE_SIZE
+    page = page[:PENDING_PAGE_SIZE]
+    return {
+        'pending_occurrences': page,
+        'pending_total': pending.count(),
+        'next_cursor': _occurrence_cursor(page[-1]) if has_next else '',
+    }
+
+
+def _pending_section_response(request, occurrence_pks, toast=None, close_modal=False, undo=None, restored=False):
     """Out-of-band answer to every pending-row action; the full list drops only the row to keep scrolled-in pages."""
-    if _is_pending_page(request):
+    if not isinstance(occurrence_pks, (list, tuple)):
+        occurrence_pks = [occurrence_pks]
+    if _is_pending_page(request) and restored:
+        template_name = 'apps/spending_tracker/partials/_pending_list.html'
+        context = {**_pending_page_context(request.user), 'oob': True}
+    elif _is_pending_page(request):
         template_name = 'apps/spending_tracker/partials/_pending_row_removed.html'
         context = {
-            'occurrence_pk': occurrence_pk,
+            'occurrence_pks': occurrence_pks,
             'pending_total': _pending_occurrences_for(request.user).count(),
         }
     else:
@@ -1789,6 +1809,8 @@ def _pending_section_response(request, occurrence_pk, toast=None, close_modal=Fa
     triggers = {}
     if toast:
         triggers['stToast'] = {'level': toast[0], 'text': toast[1]}
+        if undo:
+            triggers['stToast']['undo'] = undo
     if close_modal:
         triggers['closeOccurrenceModal'] = True
     if triggers:
@@ -1870,28 +1892,15 @@ def recurring_list(request):
 @login_required
 def pending_occurrences(request):
     """Every pending approval, keyset-paginated so skipping rows never shifts the next page."""
-    pending = _pending_occurrences_for(request.user)
-    cursor = request.GET.get('cursor')
-    page = list((_after_occurrence_cursor(pending, cursor) if cursor else pending)[:PENDING_PAGE_SIZE + 1])
-    has_next = len(page) > PENDING_PAGE_SIZE
-    page = page[:PENDING_PAGE_SIZE]
-    next_cursor = _occurrence_cursor(page[-1]) if has_next else ''
-
+    context = _pending_page_context(request.user, request.GET.get('cursor'))
     if _is_partial(request):
         response = HttpResponse(render_to_string(
-            'apps/spending_tracker/partials/_pending_rows_fragment.html',
-            {'pending_occurrences': page},
-            request=request,
+            'apps/spending_tracker/partials/_pending_rows_fragment.html', context, request=request,
         ))
-        response['X-Has-Next'] = '1' if has_next else '0'
-        response['X-Next-Cursor'] = next_cursor
+        response['X-Has-Next'] = '1' if context['next_cursor'] else '0'
+        response['X-Next-Cursor'] = context['next_cursor']
         return response
 
-    context = {
-        'pending_occurrences': page,
-        'pending_total': pending.count(),
-        'next_cursor': next_cursor,
-    }
     return render(request, 'apps/spending_tracker/pending_occurrences.html', context)
 
 
@@ -1934,6 +1943,64 @@ def _claim_pending_occurrence(pk, status):
     return RecurringTransactionOccurrence.objects.filter(
         pk=pk, status=RecurringOccurrenceStatusChoices.PENDING
     ).update(status=status, resolved_at=timezone.now()) == 1
+
+
+def _posted_occurrence_ids(request):
+    return [int(value) for value in request.POST.getlist('occurrence_ids') if value.isdigit()]
+
+
+def _due_bucket(scheduled_date, today):
+    days_ago = (today - scheduled_date).days
+    return 'today' if days_ago <= 0 else 'week' if days_ago <= 7 else 'older'
+
+
+@login_required
+def pending_occurrence_options(request):
+    """Every pending approval, flattened for the clear-all modal's client-side filtering and grouping."""
+    today = timezone.localdate()
+    items = []
+    for occurrence in _pending_occurrences_for(request.user):
+        schedule = occurrence.recurring_transaction
+        items.append({
+            'id': occurrence.pk,
+            'mode': schedule.mode,
+            'modeLabel': schedule.get_mode_display(),
+            'account': schedule.account_id,
+            'accountLabel': schedule.account.name,
+            'schedule': schedule.pk,
+            'scheduleLabel': Truncator(strip_tags(schedule.details or '')).chars(60) or schedule.get_mode_display(),
+            'due': _due_bucket(occurrence.scheduled_date, today),
+            'dueLabel': relative_date(occurrence.scheduled_date),
+            'amount': str(schedule.amount),
+            'symbol': schedule.currency_symbol,
+        })
+    return JsonResponse({'items': items})
+
+
+@login_required
+@require_http_methods(["POST"])
+def skip_pending_occurrences_bulk(request):
+    """Skip exactly the occurrences the clear-all modal sent; the response offers an undo for that batch."""
+    skipped_ids = skip_pending_occurrences(request.user, _posted_occurrence_ids(request))
+    count = len(skipped_ids)
+    text = f'Skipped {count} pending approval{"s" if count != 1 else ""}.' if count else 'Nothing left to skip.'
+    if request.headers.get('HX-Request') != 'true':
+        messages.success(request, text)
+        return redirect('spending_tracker:recurring_list')
+    undo = {'url': reverse('spending_tracker:restore_skipped_occurrences'), 'ids': skipped_ids} if count else None
+    return _pending_section_response(request, skipped_ids, toast=('success', text), undo=undo)
+
+
+@login_required
+@require_http_methods(["POST"])
+def restore_skipped_occurrences_bulk(request):
+    restored = restore_skipped_occurrences(request.user, _posted_occurrence_ids(request))
+    text = f'Restored {restored} pending approval{"s" if restored != 1 else ""}.' if restored else 'Too late to undo.'
+    level = 'success' if restored else 'info'
+    if request.headers.get('HX-Request') != 'true':
+        getattr(messages, level)(request, text)
+        return redirect('spending_tracker:recurring_list')
+    return _pending_section_response(request, [], toast=(level, text), restored=bool(restored))
 
 
 @login_required

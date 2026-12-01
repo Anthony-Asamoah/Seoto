@@ -303,4 +303,268 @@
         --swipe-action-w: 168px;
     }
 }
+
+/* ── Clear all ───────────────────────────────────────────────────────── */
+.pending-heading-actions {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+}
+
+.pending-summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 4px;
+}
+
+.clear-pending-btn {
+    border: 0;
+    background: transparent;
+    color: #e8623f;
+    font-weight: 600;
+    font-size: 0.85rem;
+    padding: 6px 10px;
+    border-radius: 10px;
+    transition: background 0.15s ease-in-out, transform 0.15s ease-in-out;
+}
+
+.clear-pending-btn:hover { background: rgba(232, 98, 63, 0.1); }
+.clear-pending-btn:active { transform: scale(0.97); }
+.clear-pending-btn:focus-visible { outline: 2px solid #e8623f; outline-offset: 2px; }
+
+/* Glass: the page frosts behind any modal here, and the clear card is translucent over it */
+.modal-backdrop.show {
+    opacity: 1;
+    background: rgba(27, 30, 43, 0.22);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
+}
+
+.clear-card {
+    background: rgba(255, 255, 255, 0.86);
+    border-color: rgba(255, 255, 255, 0.65);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+}
+
+#clearPendingModal .aura-page { padding: 0; margin: 0; }
+
+.clear-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 600;
+    font-size: 1.35rem;
+    margin: 0 0 4px;
+}
+
+.clear-sub {
+    font-size: 0.84rem;
+    color: var(--ink-soft);
+    margin: 0 0 20px;
+}
+
+.clear-controls {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.clear-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.clear-filter-group[hidden] { display: none; }
+
+.clear-label {
+    min-width: 64px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-soft);
+}
+
+.clear-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.clear-chip {
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.7);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+    transition: background 0.15s ease-in-out, color 0.15s ease-in-out,
+                border-color 0.15s ease-in-out, transform 0.15s ease-in-out;
+}
+
+.clear-chip[aria-pressed="true"] {
+    background: var(--mode-soft);
+    border-color: transparent;
+    color: var(--mode);
+}
+
+.clear-chip:active, .clear-segment:active { transform: scale(0.97); }
+.clear-chip:focus-visible, .clear-segment:focus-visible { outline: 2px solid var(--mode); outline-offset: 2px; }
+
+.clear-segmented {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 12px;
+    background: rgba(27, 30, 43, 0.06);
+}
+
+.clear-segment {
+    border: 0;
+    background: transparent;
+    border-radius: 9px;
+    padding: 5px 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+    transition: background 0.15s ease-in-out, color 0.15s ease-in-out,
+                box-shadow 0.15s ease-in-out, transform 0.15s ease-in-out;
+}
+
+.clear-segment[aria-checked="true"] {
+    background: #fff;
+    color: var(--ink);
+    box-shadow: 0 2px 8px -2px rgba(27, 30, 43, 0.18);
+}
+
+.clear-list {
+    max-height: min(42vh, 380px);
+    overflow-y: auto;
+    margin: 0 -6px 8px;
+    padding: 0 6px;
+    overscroll-behavior: contain;
+}
+
+.clear-group { animation: clear-group-in 0.22s ease-in-out both; }
+.clear-group + .clear-group { margin-top: 12px; }
+
+.clear-group-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 600;
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+
+.clear-group-count { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-style: normal; }
+
+.clear-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: background 0.15s ease-in-out, opacity 0.15s ease-in-out;
+}
+
+.clear-item:hover { background: rgba(27, 30, 43, 0.04); }
+.clear-item.is-excluded { opacity: 0.5; }
+
+.clear-check {
+    margin-top: 3px;
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    accent-color: var(--mode);
+}
+
+.clear-item-amount {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    margin-right: 6px;
+}
+
+.clear-item-meta { display: block; font-size: 0.76rem; color: var(--ink-soft); margin-top: 2px; }
+
+.clear-empty {
+    text-align: center;
+    font-size: 0.84rem;
+    color: var(--ink-soft);
+    padding: 24px 0;
+}
+
+.clear-confirm-btn {
+    background: var(--expense);
+    color: #fff;
+    box-shadow: 0 14px 26px -12px var(--expense);
+}
+
+.clear-confirm-btn:hover { box-shadow: 0 16px 32px -10px var(--expense); }
+.clear-confirm-btn:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
+
+.swipe-container.is-clearing {
+    overflow: hidden;
+    animation: pending-clear-out 0.34s ease-in-out var(--clear-delay, 0ms) both;
+}
+
+.toast-undo {
+    margin-left: 12px;
+    border: 0;
+    background: transparent;
+    font-weight: 700;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+@keyframes clear-group-in {
+    from { opacity: 0; transform: translateY(4px); }
+}
+
+@keyframes pending-clear-out {
+    45% { opacity: 0; transform: translateX(-24px); }
+    to { opacity: 0; transform: translateX(-24px); height: 0; margin-bottom: 0; }
+}
+
+@media (max-width: 640px) {
+    #clearPendingModal .modal-dialog {
+        margin: 0;
+        max-width: none;
+        min-height: 100%;
+        align-items: flex-end;
+    }
+
+    #clearPendingModal.fade .modal-dialog {
+        transform: translateY(100%);
+        transition: transform 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    #clearPendingModal.show .modal-dialog { transform: none; }
+    #clearPendingModal .aura-page { max-width: none; }
+
+    #clearPendingModal .clear-card {
+        border-radius: 24px 24px 0 0;
+        padding-bottom: calc(18px + env(safe-area-inset-bottom));
+    }
+
+    .clear-label { min-width: 58px; }
+    .clear-sub { margin-bottom: 14px; }
+    .clear-controls { gap: 10px; margin-bottom: 12px; }
+    .clear-chip, .clear-segment { padding: 4px 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .clear-group, .swipe-container.is-clearing { animation: none; }
+    #clearPendingModal.fade .modal-dialog { transition: none; }
+    .clear-chip, .clear-segment, .clear-item, .clear-pending-btn { transition: none; }
+}
 </style>

@@ -1,6 +1,13 @@
 <div id="pending-summary"{% if oob %} hx-swap-oob="true"{% endif %}>
     {% if pending_total %}
-        <p class="row-hint mb-1">{{ pending_total }} awaiting approval</p>
+        <div class="pending-summary-row">
+            <p class="row-hint mb-0">{{ pending_total }} awaiting approval</p>
+            {% if pending_total > 1 %}
+                <button type="button" class="clear-pending-btn" data-clear-pending-open aria-haspopup="dialog">
+                    <i class="fas fa-broom"></i> Clear all
+                </button>
+            {% endif %}
+        </div>
         <p class="row-hint touch-only">Tap a row to review · swipe left to skip</p>
     {% else %}
         <div class="alert alert-info">

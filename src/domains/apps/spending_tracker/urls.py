@@ -35,4 +35,7 @@ urlpatterns = [
     path('recurring/<int:pk>/toggle/', views.toggle_recurring_transaction, name='toggle_recurring_transaction'),
     path('recurring/<int:pk>/delete/', views.delete_recurring_transaction, name='delete_recurring_transaction'),
     path('recurring/occurrences/<int:pk>/confirm/', views.confirm_recurring_occurrence, name='confirm_recurring_occurrence'),
+    path('recurring/occurrences/options/', views.pending_occurrence_options, name='pending_occurrence_options'),
+    path('recurring/occurrences/skip/', views.skip_pending_occurrences_bulk, name='skip_pending_occurrences'),
+    path('recurring/occurrences/restore/', views.restore_skipped_occurrences_bulk, name='restore_skipped_occurrences'),
 ]

@@ -1,0 +1,21 @@
+{% comment %}The full pending list plus its scroll sentinel; re-rendered out-of-band after an undo restores rows.{% endcomment %}
+<div id="pending-list-block"{% if oob %} hx-swap-oob="true"{% endif %}>
+    <div id="pending-list">
+        {% include 'apps/spending_tracker/partials/_pending_rows_fragment.html' %}
+    </div>
+
+    {% if next_cursor %}
+        <div class="infinite-sentinel"
+             data-infinite-scroll-sentinel
+             data-url="{% url 'spending_tracker:pending_occurrences' %}"
+             data-next-page="2"
+             data-cursor="{{ next_cursor }}"
+             data-target="#pending-list">
+            <div class="d-flex align-items-center justify-content-center gap-2 py-2">
+                <div class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></div>
+                <span class="text-muted small">Loading more…</span>
+            </div>
+        </div>
+    {% endif %}
+</div>
+{% if oob %}{% include 'apps/spending_tracker/partials/_pending_summary.html' %}{% endif %}

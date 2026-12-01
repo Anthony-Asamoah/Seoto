@@ -1,0 +1,52 @@
+<style>
+    /* Cross-document fade: the browser holds the old page until the next one is ready */
+    @media (prefers-reduced-motion: no-preference) {
+        @view-transition {
+            navigation: auto;
+        }
+
+        ::view-transition-old(root) {
+            animation: 220ms ease-in both page-fade-out;
+        }
+
+        ::view-transition-new(root) {
+            animation: 320ms ease-out both page-fade-in;
+        }
+
+        .bottom-nav {
+            view-transition-name: bottom-nav;
+        }
+
+        ::view-transition-old(bottom-nav),
+        ::view-transition-new(bottom-nav) {
+            animation: none;
+        }
+    }
+
+    @keyframes page-fade-out {
+        to { opacity: 0; }
+    }
+
+    @keyframes page-fade-in {
+        from { opacity: 0; transform: translateY(6px); }
+    }
+
+    html.page-revealed-by-transition .header,
+    html.page-revealed-by-transition .main {
+        transition: none;
+        opacity: 1;
+    }
+
+    html.page-revealed-by-transition .header {
+        padding: 5px;
+    }
+
+    html.page-revealed-by-transition .main {
+        padding: 20px;
+    }
+</style>
+<script>
+    window.addEventListener('pagereveal', (event) => {
+        if (event.viewTransition) document.documentElement.classList.add('page-revealed-by-transition');
+    });
+</script>
