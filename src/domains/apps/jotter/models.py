@@ -1,5 +1,6 @@
 import re
 
+import nh3
 from django.db import models
 from django import forms
 from django.contrib.auth.models import User
@@ -81,8 +82,8 @@ class todo(models.Model):
 		return f"{plain[:30]}{'...' if len(plain) > 30 else ''}"
 
 	@property
-	def notes_html(self) -> str:
-		return self.notes or ''
+	def notes_preview_html(self) -> str:
+		return nh3.clean(self.notes or '', tags=nh3.ALLOWED_TAGS - {'a'})
 
 	class Meta:
 		permissions = [('view_all_todo', 'Can view all todo records')]

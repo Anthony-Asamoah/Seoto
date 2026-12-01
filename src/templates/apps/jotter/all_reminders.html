@@ -15,6 +15,7 @@
             font-size: 0.9rem;
         }
         .notes-preview p { margin: 0; }
+        .notes-preview { overflow-wrap: anywhere; }
         .notes-preview ul, .notes-preview ol { padding-left: 1.2rem; margin: 0; }
 
         .filter-btn.active {
@@ -61,7 +62,7 @@
                                 <small class="text-muted">{{ item.priority }} priority</small>
                             </div>
                             {% if item.notes %}
-                                <div class="notes-preview mb-1">{{ item.notes_html|safe }}</div>
+                                <div class="notes-preview mb-1">{{ item.notes_preview_html|safe }}</div>
                             {% endif %}
                             {% if item.reminder %}
                                 <small class="text-muted">Reminder: {{ item.reminder }}</small>

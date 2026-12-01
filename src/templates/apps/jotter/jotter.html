@@ -39,6 +39,7 @@
             color: #555;
         }
         .notes-preview p { margin: 0; }
+        .notes-preview { overflow-wrap: anywhere; }
         .notes-preview ul, .notes-preview ol { padding-left: 1.2rem; margin: 0; }
     </style>
     {% include 'partials/_form_style_bootstrap.html' %}
@@ -94,7 +95,7 @@
                                     </div>
                                 </div>
                                 {% if item.notes %}
-                                    <div class="notes-preview mb-1">{{ item.notes_html|safe }}</div>
+                                    <div class="notes-preview mb-1">{{ item.notes_preview_html|safe }}</div>
                                 {% endif %}
                                 {% if item.reminder %}
                                     <small class="text-muted">Reminder on: {{ item.reminder }}</small>
