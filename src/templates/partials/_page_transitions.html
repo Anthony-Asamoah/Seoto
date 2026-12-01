@@ -5,12 +5,17 @@
             navigation: auto;
         }
 
+        /* Old page fades out, a blank page holds briefly, then the new one fades in */
+        ::view-transition {
+            background: var(--theme-background, #fff);
+        }
+
         ::view-transition-old(root) {
-            animation: 220ms ease-in both page-fade-out;
+            animation: 180ms ease-in both page-fade-out;
         }
 
         ::view-transition-new(root) {
-            animation: 320ms ease-out both page-fade-in;
+            animation: 300ms ease-out 300ms both page-fade-in;
         }
 
         .bottom-nav {
