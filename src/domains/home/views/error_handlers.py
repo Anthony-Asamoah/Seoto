@@ -16,6 +16,10 @@ MAX_RETRY_FIELDS = 100
 MAX_RETRY_PAYLOAD_CHARS = 100_000
 
 
+def error403(request, exception=None):
+    return render(request, 'home/403.html', {'message': str(exception or '')}, status=403)
+
+
 def error404(request, *args, **kwargs):
     return render(request, 'home/404.html', status=404)
 

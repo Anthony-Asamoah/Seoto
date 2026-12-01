@@ -211,6 +211,7 @@ All settings come from `.env` (see `.env.example`). Common toggles:
 - **Database:** `DEFAULT_DB=sqlite` or `postgres`. Postgres comes from `DATABASE_URL` (what a host injects; `DEFAULT_DB` then defaults to `postgres`) or the `PG_DB_*` fields.
   Behind a transaction-mode pooler (PgBouncer, Virk) set `PG_BEHIND_PGBOUNCER=True`; it applies to either form.
 - **Redis:** `REDIS_URL` enables the Celery broker and the shared cache; blank keeps both in-process.
+- **Background jobs on a single container:** `RUN_WORKER=1` runs the Celery worker and beat beside gunicorn, for hosts that can't override the start command. With no `REDIS_URL`, it also starts a Redis inside the container. Leave it unset under compose.
 - **Static files:** `STATIC_STORAGE=LOCAL` (WhiteNoise) or `AWS`; defaults to `MEDIA_STORAGE`.
 - **HTTPS hardening:** `SECURE_HSTS_SECONDS` (0 = off); `SECRET_KEY_FALLBACKS` for key rotation.
 - **Media storage:** `MEDIA_STORAGE=LOCAL` or `AWS` (S3 vars only needed when `AWS`).

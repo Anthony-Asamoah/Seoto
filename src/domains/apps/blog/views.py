@@ -7,7 +7,8 @@ from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db.models import Q
-from django.http import Http404, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
@@ -83,7 +84,7 @@ def post_detail(request, pk):
     # Check if the user has access to this post
     if not post.is_public:
         if not request.user.is_authenticated:
-            return HttpResponseForbidden("You need to log in to view this post.")
+            raise PermissionDenied("You need to log in to view this post.")
 
         # Check if user has access
         has_access = (
@@ -93,7 +94,7 @@ def post_detail(request, pk):
         )
 
         if not has_access:
-            return HttpResponseForbidden("You don't have permission to view this post.")
+            raise PermissionDenied("You don't have permission to view this post.")
     # Get tags for display
     post.tag_list = post.tags.all()
 
@@ -126,9 +127,7 @@ def comment_privately(request, pk):
 def delete_comment(request, post_pk, comment_pk):
     if request.method == 'GET':
         comment = get_object_or_404(PostComment, pk=comment_pk)
-        if not request.user == comment.author: return HttpResponseForbidden(
-            "You don't have permission to delete this comment."
-        )
+        if not request.user == comment.author: raise PermissionDenied("You don't have permission to delete this comment.")
         comment.delete()
     return redirect('post-detail', pk=post_pk)
 
@@ -141,7 +140,7 @@ def toggle_comment_visibility(request, post_pk, comment_pk):
 
     # Only post author can toggle comment visibility
     if request.user != post.author:
-        return HttpResponseForbidden("You don't have permission to toggle comment visibility.")
+        raise PermissionDenied("You don't have permission to toggle comment visibility.")
 
     if request.method == 'POST':
         # Toggle the comment's visibility
@@ -183,7 +182,7 @@ def edit_post(request, pk):
 
     # Only author can edit post
     if post.author != request.user and not request.user.is_staff:
-        return HttpResponseForbidden("You don't have permission to edit this post.")
+        raise PermissionDenied("You don't have permission to edit this post.")
 
     if request.method == 'POST':
         form = PostForm(request.POST, instance=post)
@@ -204,7 +203,7 @@ def edit_post(request, pk):
 def delete_post(request, pk):
     post = get_object_or_404(Post, pk=pk)
     if post.author != request.user and not request.user.is_staff:
-        return HttpResponseForbidden("You don't have permission to delete this post.")
+        raise PermissionDenied("You don't have permission to delete this post.")
     post.delete()
     messages.success(request, 'Post deleted successfully.')
     return redirect('blog-explore')
@@ -212,9 +211,7 @@ def delete_post(request, pk):
 
 @login_required
 def manage_tags(request):
-    if not request.user.is_authenticated: return HttpResponseForbidden(
-        "You need to log in first"
-    )
+    if not request.user.is_authenticated: raise PermissionDenied("You need to log in first")
 
     if request.method == 'POST':
         tag_label = request.POST.get('tag_label', '').strip().lower()

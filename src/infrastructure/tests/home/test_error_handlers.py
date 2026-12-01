@@ -1,6 +1,9 @@
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+
+from domains.apps.blog.models import Post
 
 
 @override_settings(
@@ -98,3 +101,21 @@ class CsrfFailureViewTests(TestCase):
         response = client.post(self.url, {'csrfmiddlewaretoken': token}, **self.same_origin)
 
         self.assertNotEqual(response.status_code, 403)
+
+
+@override_settings(
+    SECURE_SSL_REDIRECT=False,
+    STORAGES={
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    },
+)
+class PermissionDeniedPageTests(TestCase):
+    def test_private_post_renders_the_styled_403(self):
+        author = User.objects.create_user('author', password='x')
+        post = Post.objects.create(title='Secret', content='x', author=author, is_public=False)
+
+        response = self.client.get(reverse('post-detail', args=[post.pk]))
+
+        self.assertTemplateUsed(response, 'home/403.html')
+        self.assertContains(response, 'You need to log in to view this post.', status_code=403)
