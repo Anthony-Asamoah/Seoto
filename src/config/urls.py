@@ -10,7 +10,7 @@ from domains.apps.anagrams.views import Anagrams
 from domains.apps.flip_a_coin.views import Coin
 from domains.apps.generate_invoice.views import generate_invoice
 from domains.home.views import (
-    Apps, error403, error404, error500
+    Apps, error400, error403, error404, error500
 )
 from domains.apps.interest_calc.views import Interest
 from domains.apps.rhymes.views import Rhymes
@@ -66,6 +66,7 @@ if settings.IS_API_DOCS_ENABLED:
 if settings.MEDIA_STORAGE == 'LOCAL':
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
+handler400 = error400
 handler403 = error403
 handler404 = error404
 handler500 = error500

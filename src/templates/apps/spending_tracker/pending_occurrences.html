@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+
+{% block title %} - Pending Approvals {% endblock %}
+
+{% block style %}
+    {% include 'apps/spending_tracker/partials/_recurring_rows_style.html' %}
+    <style>
+        .list-shell {
+            max-width: 760px;
+            margin-inline: auto;
+        }
+
+        .infinite-sentinel {
+            min-height: 40px;
+            padding: 10px 0;
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="header">
+        <h1>
+            <a href="{% url 'spending_tracker:dashboard' %}" class="crumb">Expense & Income</a> -
+            <a href="{% url 'spending_tracker:recurring_list' %}" class="crumb">Recurring</a> - Pending Approval
+        </h1>
+    </div>
+
+    <div class="main container list-shell">
+        {% include 'apps/spending_tracker/partials/_pending_summary.html' %}
+
+        {% include 'apps/spending_tracker/partials/_pending_list.html' %}
+    </div>
+
+    {% include 'apps/spending_tracker/partials/_occurrence_modal.html' %}
+    {% include 'apps/spending_tracker/partials/_clear_pending_modal.html' %}
+{% endblock %}
+
+{% block script %}
+    {% include 'apps/spending_tracker/partials/_recurring_rows_script.html' %}
+{% endblock %}

@@ -3,6 +3,7 @@ import logging
 from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse
+from django.shortcuts import render
 
 from domains.home.utils import get_client_ip
 
@@ -39,6 +40,8 @@ class RateLimitMiddleware:
 
         if request_count >= max_requests:
             logger.warning("Rate limit exceeded for %s on %s", ip, path)
+            if 'text/html' in request.META.get('HTTP_ACCEPT', ''):
+                return render(request, 'home/429.html', status=429)
             return HttpResponse("Too many requests. Please try again later.", status=429)
 
         cache.set(cache_key, request_count + 1, window)

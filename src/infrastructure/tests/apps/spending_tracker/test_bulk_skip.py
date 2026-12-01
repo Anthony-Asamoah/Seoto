@@ -154,18 +154,70 @@ class BulkSkipViewTests(BulkSkipFixtureMixin, TestCase):
         self.assertEqual(self.client.get(self.restore_url).status_code, 405)
 
 
+class PendingPageBulkSkipTests(BulkSkipFixtureMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+        self.headers = {
+            'hx-request': 'true',
+            'hx-current-url': 'http://testserver' + reverse('spending_tracker:pending_occurrences'),
+        }
+
+    def test_skip_deletes_each_row_out_of_band(self):
+        ids = self._ids(self.occurrences[:2])
+        response = self.client.post(reverse('spending_tracker:skip_pending_occurrences'), {'occurrence_ids': ids}, headers=self.headers)
+        for pk in ids:
+            self.assertContains(response, f'id="pending-occurrence-{pk}" hx-swap-oob="delete"')
+        self.assertNotContains(response, f'pending-occurrence-{self.occurrences[2].pk}')
+        self.assertContains(response, '1 awaiting approval')
+
+    def test_undo_re_renders_the_list(self):
+        ids = self._ids(self.occurrences)
+        skip_pending_occurrences(self.user, ids)
+        response = self.client.post(reverse('spending_tracker:restore_skipped_occurrences'), {'occurrence_ids': ids}, headers=self.headers)
+        self.assertContains(response, 'id="pending-list-block" hx-swap-oob="true"')
+        for pk in ids:
+            self.assertContains(response, f'id="pending-occurrence-{pk}"')
+        self.assertContains(response, '3 awaiting approval')
+
+
+class PendingOccurrenceOptionsTests(BulkSkipFixtureMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+        self.url = reverse('spending_tracker:pending_occurrence_options')
+
+    def test_lists_every_pending_occurrence_with_due_buckets(self):
+        items = self.client.get(self.url).json()['items']
+        self.assertEqual([item['id'] for item in items], self._ids(self.occurrences))
+        self.assertEqual([item['due'] for item in items], ['today', 'week', 'older'])
+        self.assertEqual(items[0]['scheduleLabel'], 'Rent')
+        self.assertEqual(items[0]['amount'], '40.00')
+
+    def test_excludes_resolved_and_other_users(self):
+        skip_pending_occurrences(self.user, self._ids(self.occurrences[:1]))
+        other = User.objects.create_user(username='other', password='pass')
+        self._occurrence(self._schedule(other, 'Theirs'), 0)
+        items = self.client.get(self.url).json()['items']
+        self.assertEqual([item['id'] for item in items], self._ids(self.occurrences[1:]))
+
+    def test_requires_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+
 class ClearAllTriggerTests(BulkSkipFixtureMixin, TestCase):
     def setUp(self):
         super().setUp()
         self.client.force_login(self.user)
-        self.url = reverse('spending_tracker:recurring_list')
 
-    def test_shown_with_several_pending(self):
-        response = self.client.get(self.url)
-        self.assertContains(response, 'class="clear-pending-btn"')
-        self.assertContains(response, 'data-schedule-label="Rent"')
-        self.assertContains(response, 'data-due-label="Today"')
+    def test_shown_on_list_and_pending_page_with_several_pending(self):
+        for name in ('recurring_list', 'pending_occurrences'):
+            response = self.client.get(reverse(f'spending_tracker:{name}'))
+            self.assertContains(response, 'data-clear-pending-open aria-haspopup="dialog"')
+            self.assertContains(response, 'id="clearPendingModal"')
 
     def test_hidden_with_a_single_pending(self):
         skip_pending_occurrences(self.user, self._ids(self.occurrences[1:]))
-        self.assertNotContains(self.client.get(self.url), 'class="clear-pending-btn"')
+        for name in ('recurring_list', 'pending_occurrences'):
+            self.assertNotContains(self.client.get(reverse(f'spending_tracker:{name}')), 'data-clear-pending-open aria-haspopup')

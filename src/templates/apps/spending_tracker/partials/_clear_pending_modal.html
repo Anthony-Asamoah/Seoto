@@ -1,0 +1,55 @@
+{# Clear-all: filled from the pending-options endpoint each time it opens, so unloaded pages are included. #}
+<div class="modal fade" id="clearPendingModal" data-options-url="{% url 'spending_tracker:pending_occurrence_options' %}" tabindex="-1" aria-labelledby="clearPendingTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 bg-transparent">
+            <div class="aura-page aura-page--narrow" data-mode="EXPENSE">
+                <form class="aura-card clear-card" id="clearPendingForm" method="post"
+                      action="{% url 'spending_tracker:skip_pending_occurrences' %}"
+                      hx-post="{% url 'spending_tracker:skip_pending_occurrences' %}"
+                      hx-trigger="clear-confirmed" hx-swap="none">
+                    {% csrf_token %}
+                    <button type="button" class="btn-close aura-modal-close" data-bs-dismiss="modal" aria-label="Close"></button>
+
+                    <div class="aura-hero aura-hero--tight">
+                        <div class="aura-hero-badge aura-hero-badge--sm"><i class="fas fa-broom"></i></div>
+                        <div class="aura-eyebrow">Clear pending · <span data-role="total"></span> due</div>
+                    </div>
+
+                    <h5 id="clearPendingTitle" class="clear-title">Skip pending approvals</h5>
+                    <p class="clear-sub">Pick what to clear. Skipped items won't create transactions.</p>
+
+                    <div class="clear-controls">
+                        <div class="clear-filter-group" data-filter="mode" hidden>
+                            <span class="clear-label">Type</span>
+                            <div class="clear-chips"></div>
+                        </div>
+                        <div class="clear-filter-group" data-filter="due" hidden>
+                            <span class="clear-label">Due</span>
+                            <div class="clear-chips"></div>
+                        </div>
+                        <div class="clear-filter-group" data-filter="account" hidden>
+                            <span class="clear-label">Account</span>
+                            <div class="clear-chips"></div>
+                        </div>
+                        <div class="clear-filter-group">
+                            <span class="clear-label" id="clearGroupLabel">Group by</span>
+                            <div class="clear-segmented" role="radiogroup" aria-labelledby="clearGroupLabel">
+                                <button type="button" class="clear-segment" role="radio" data-group="schedule">Schedule</button>
+                                <button type="button" class="clear-segment" role="radio" data-group="account">Account</button>
+                                <button type="button" class="clear-segment" role="radio" data-group="due">Due date</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="clear-list" data-role="list"></div>
+                    <div data-role="ids" hidden></div>
+
+                    <div class="aura-actions aura-actions--confirm-first">
+                        <button type="submit" class="aura-btn clear-confirm-btn" data-role="confirm"></button>
+                        <button type="button" class="aura-btn aura-btn-ghost" data-bs-dismiss="modal">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

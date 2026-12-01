@@ -1,6 +1,8 @@
 import json
+import re
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -670,6 +672,120 @@ class RecurringListPendingRowTests(TestCase):
         gesture that deletes on release."""
         response = self.client.get(self.url)
         self.assertContains(response, 'data-swipe-commit="true"', count=1)  # the pending row only
+
+
+class PendingOccurrencePaginationTests(TestCase):
+    """The recurring list previews three pending rows; the full list scrolls in the rest."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='pendingpageuser', password='pass')
+        account = Account.objects.create(name='Main', user=self.user, balance=Decimal('300.00'))
+        schedule = RecurringTransaction.objects.create(
+            user=self.user, mode='EXPENSE', amount=Decimal('5.00'), currency='GHS',
+            account=account, frequency=RecurringFrequencyChoices.DAILY,
+            renewal_date=date(2026, 6, 1), is_auto_renew=False,
+        )
+        process_due_occurrences(schedule, now=_end_of(date(2026, 6, 12)))
+        self.occurrences = list(
+            RecurringTransactionOccurrence.objects.filter(recurring_transaction=schedule)
+            .order_by('-scheduled_date', '-pk')
+        )
+        self.pending_url = reverse('spending_tracker:pending_occurrences')
+        self.client.force_login(self.user)
+
+    def _row(self, occurrence):
+        return f'data-occurrence-id="{occurrence.pk}"'
+
+    def _rendered_ids(self, response):
+        return [int(pk) for pk in re.findall(r'data-occurrence-id="(\d+)"', response.content.decode())]
+
+    def test_recurring_list_previews_three_and_links_to_the_rest(self):
+        response = self.client.get(reverse('spending_tracker:recurring_list'))
+        self.assertEqual(len(self.occurrences), 12)
+        self.assertContains(response, 'Pending Approval (12)')
+        self.assertContains(response, 'data-occurrence-id=', count=3)
+        self.assertContains(response, self._row(self.occurrences[0]))
+        self.assertContains(response, f'href="{self.pending_url}"')
+
+    def test_no_see_all_link_when_everything_fits(self):
+        RecurringTransactionOccurrence.objects.filter(pk__in=[o.pk for o in self.occurrences[3:]]).delete()
+        response = self.client.get(reverse('spending_tracker:recurring_list'))
+        self.assertNotContains(response, f'href="{self.pending_url}"')
+
+    def test_pending_page_renders_first_page_with_a_cursor_sentinel(self):
+        response = self.client.get(self.pending_url)
+        self.assertContains(response, 'data-occurrence-id=', count=10)
+        self.assertContains(response, 'data-infinite-scroll-sentinel')
+        self.assertContains(response, f'data-cursor="{self.occurrences[9].scheduled_date.isoformat()}_{self.occurrences[9].pk}"')
+
+    def test_partial_continues_after_the_cursor(self):
+        first = self.client.get(self.pending_url, {'partial': '1'})
+        cursor = first['X-Next-Cursor']
+        self.assertEqual(first['X-Has-Next'], '1')
+
+        second = self.client.get(self.pending_url, {'partial': '1', 'cursor': cursor})
+        self.assertEqual(second['X-Has-Next'], '0')
+        self.assertNotContains(second, '<!DOCTYPE html>')
+        self.assertEqual(self._rendered_ids(second), [o.pk for o in self.occurrences[10:]])
+
+    def test_skipping_loaded_rows_does_not_shift_the_next_page(self):
+        cursor = self.client.get(self.pending_url, {'partial': '1'})['X-Next-Cursor']
+        for occurrence in self.occurrences[:3]:
+            occurrence.status = RecurringOccurrenceStatusChoices.DISMISSED
+            occurrence.save()
+
+        response = self.client.get(self.pending_url, {'partial': '1', 'cursor': cursor})
+        self.assertContains(response, self._row(self.occurrences[10]))
+        self.assertContains(response, self._row(self.occurrences[11]))
+
+    def test_skip_from_pending_page_deletes_only_that_row(self):
+        occurrence = self.occurrences[0]
+        response = self.client.post(
+            reverse('spending_tracker:confirm_recurring_occurrence', args=[occurrence.pk]),
+            {'action': 'dismiss'},
+            headers={'hx-request': 'true', 'hx-current-url': f'http://testserver{self.pending_url}'},
+        )
+        deleted_ids = re.findall(r'id="pending-occurrence-(\d+)" hx-swap-oob="delete"', response.content.decode())
+        self.assertEqual(deleted_ids, [str(occurrence.pk)])
+        self.assertContains(response, '11 awaiting approval')
+        self.assertNotContains(response, 'id="pending-section"')
+
+    def test_dismiss_after_confirm_does_not_overwrite_it(self):
+        occurrence = self.occurrences[0]
+        RecurringTransactionOccurrence.objects.filter(pk=occurrence.pk).update(
+            status=RecurringOccurrenceStatusChoices.CONFIRMED
+        )
+        response = self.client.post(
+            reverse('spending_tracker:confirm_recurring_occurrence', args=[occurrence.pk]),
+            {'action': 'dismiss'},
+            headers={'hx-request': 'true'},
+        )
+        occurrence.refresh_from_db()
+        self.assertEqual(occurrence.status, RecurringOccurrenceStatusChoices.CONFIRMED)
+        self.assertEqual(json.loads(response['HX-Trigger'])['stToast']['level'], 'info')
+
+    def test_approve_that_loses_the_claim_creates_no_transaction(self):
+        occurrence = self.occurrences[0]
+        approve = {
+            'action': 'approve', 'amount': '5.00', 'transaction_time': '2026-06-12T09:00',
+            'account': occurrence.recurring_transaction.account_id, 'tags_input': '', 'details': '',
+        }
+        with patch('domains.apps.spending_tracker.views._claim_pending_occurrence', return_value=False):
+            self.client.post(
+                reverse('spending_tracker:confirm_recurring_occurrence', args=[occurrence.pk]),
+                approve, headers={'hx-request': 'true'},
+            )
+        self.assertFalse(Transaction.objects.filter(account=occurrence.recurring_transaction.account).exists())
+
+    def test_skip_from_recurring_list_refreshes_the_preview(self):
+        response = self.client.post(
+            reverse('spending_tracker:confirm_recurring_occurrence', args=[self.occurrences[0].pk]),
+            {'action': 'dismiss'},
+            headers={'hx-request': 'true', 'hx-current-url': 'http://testserver' + reverse('spending_tracker:recurring_list')},
+        )
+        self.assertContains(response, 'id="pending-section" hx-swap-oob="true"')
+        self.assertContains(response, 'data-occurrence-id=', count=3)
+        self.assertContains(response, self._row(self.occurrences[3]))
 
 
 class ProcessAllDueRecurringTransactionsTests(TestCase):

@@ -1,0 +1,530 @@
+{% load static %}
+<script src="{% static 'js/htmx.min.js' %}"></script>
+<script>
+    // Skip/approve go over htmx: the pending block comes back out-of-band, so
+    // only it re-renders. The modal is driven by HX-Trigger headers.
+    (function () {
+        const modalEl = document.getElementById('occurrenceModal');
+        const modalBody = document.getElementById('occurrenceModalBody');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+        document.body.addEventListener('htmx:afterSwap', function (event) {
+            if (event.target === modalBody && modalBody.children.length) modal.show();
+        });
+
+        // A successful confirm empties the modal body; hide rather than leave a shell.
+        document.body.addEventListener('closeOccurrenceModal', function () {
+            modal.hide();
+        });
+
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            modalBody.replaceChildren();
+        });
+
+        // The messages framework only renders on a full load, so htmx responses
+        // carry their message in an HX-Trigger and reuse the same toast markup.
+        document.body.addEventListener('stToast', function (event) {
+            const detail = event.detail || {};
+            let tray = document.getElementById('toast-tray');
+            if (!tray) {
+                tray = document.createElement('div');
+                tray.id = 'toast-tray';
+                tray.setAttribute('aria-live', 'polite');
+                document.body.appendChild(tray);
+            }
+            const toast = document.createElement('div');
+            toast.className = 'toast-item alert alert-' + (detail.level || 'success');
+            toast.setAttribute('role', 'alert');
+            toast.textContent = detail.text || '';
+            const dismissToast = function () {
+                toast.classList.add('dismiss');
+                toast.addEventListener('transitionend', function () { toast.remove(); });
+            };
+            if (detail.undo) {
+                const undoButton = document.createElement('button');
+                undoButton.type = 'button';
+                undoButton.className = 'toast-undo';
+                undoButton.textContent = 'Undo';
+                undoButton.addEventListener('click', function () {
+                    undoButton.disabled = true;
+                    htmx.ajax('POST', detail.undo.url, {
+                        values: { occurrence_ids: detail.undo.ids },
+                        headers: { 'X-CSRFToken': window.getCsrfToken() },
+                        swap: 'none',
+                    });
+                    dismissToast();
+                });
+                toast.appendChild(undoButton);
+            }
+            tray.appendChild(toast);
+            requestAnimationFrame(function () {
+                requestAnimationFrame(function () { toast.classList.add('visible'); });
+            });
+            setTimeout(dismissToast, detail.undo ? 8000 : 4000);
+        });
+    })();
+
+    (function () {
+        // Mirrors the media query in this page's stylesheet: only touch
+        // devices swipe, everything else uses the in-row buttons.
+        const SWIPE_QUERY = '(hover: none) and (pointer: coarse)';
+        if (!window.matchMedia(SWIPE_QUERY).matches) return;
+
+        // Past this much travel a single-action row counts as committed and
+        // submits on release, the way a full swipe in Mail does.
+        const commitDistance = (el) => Math.min(el.offsetWidth * 0.5, 220);
+        const actionWidth = (el) => parseInt(
+            getComputedStyle(el).getPropertyValue('--swipe-action-w'), 10
+        ) || 104;
+
+        let openRow = null;
+
+        function closeRow(row) {
+            if (!row) return;
+            row.classList.remove('is-open');
+            if (openRow === row) openRow = null;
+        }
+
+        function openRowExclusive(row) {
+            if (openRow && openRow !== row) closeRow(openRow);
+            row.classList.add('is-open');
+            openRow = row;
+        }
+
+        function bindRow(row) {
+            const content = row.querySelector('.swipe-content');
+            const link = row.querySelector('.pending-link, .card-tap-target');
+            const commitForm = row.dataset.swipeCommit === 'true'
+                ? row.querySelector('.swipe-actions form')
+                : null;
+
+            let startX = 0, startY = 0, offset = 0;
+            let pointerId = null, tracking = false, sliding = false;
+
+            content.addEventListener('pointerdown', function (event) {
+                pointerId = event.pointerId;
+                startX = event.clientX;
+                startY = event.clientY;
+                offset = 0;
+                tracking = true;
+                sliding = false;
+                row.classList.remove('hint');
+            });
+
+            content.addEventListener('pointermove', function (event) {
+                if (!tracking || event.pointerId !== pointerId) return;
+
+                const dx = event.clientX - startX;
+                const dy = event.clientY - startY;
+
+                // Decide once whether this is a swipe or a scroll; vertical
+                // intent hands the gesture back to the page for good.
+                if (!sliding) {
+                    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+                    if (Math.abs(dy) > Math.abs(dx)) {
+                        tracking = false;
+                        return;
+                    }
+                    sliding = true;
+                    row.classList.add('is-dragging');
+                    content.setPointerCapture(pointerId);
+                }
+
+                const width = actionWidth(row);
+                let x = (row.classList.contains('is-open') ? -width : 0) + dx;
+                if (x > 0) x = 0;                                // nothing to reveal right
+                if (x < -width) x = -width + (x + width) * 0.55; // resist past the action
+                offset = x;
+                content.style.transform = 'translate3d(' + x + 'px, 0, 0)';
+                event.preventDefault();
+            });
+
+            function release() {
+                if (!tracking) return;
+                tracking = false;
+                if (!sliding) return;
+
+                row.classList.remove('is-dragging');
+                content.style.transform = '';
+
+                const width = actionWidth(row);
+                if (commitForm && offset <= -commitDistance(row)) {
+                    closeRow(row);
+                    row.classList.add('is-committing');
+                    setTimeout(function () { commitForm.requestSubmit(); }, 240);
+                } else if (offset <= -width * 0.45) {
+                    openRowExclusive(row);
+                } else {
+                    closeRow(row);
+                }
+
+                // Swallow the click the browser fires at the end of a drag.
+                row.dataset.suppressClick = 'true';
+                setTimeout(function () { delete row.dataset.suppressClick; }, 0);
+            }
+
+            content.addEventListener('pointerup', release);
+            content.addEventListener('pointercancel', release);
+
+            if (link) {
+                link.addEventListener('click', function (event) {
+                    // A drag, or a tap on an open row, closes rather than navigates.
+                    if (row.dataset.suppressClick || row.classList.contains('is-open')) {
+                        event.preventDefault();
+                        closeRow(row);
+                    }
+                });
+            }
+
+            // Keyboard/screen-reader: focusing an action slides it into view.
+            row.querySelectorAll('.swipe-btn').forEach(function (button) {
+                button.addEventListener('focus', function () { openRowExclusive(row); });
+                button.addEventListener('blur', function () { closeRow(row); });
+            });
+        }
+
+        // Re-run after every htmx swap: the pending rows are replaced wholesale.
+        function bindNewRows() {
+            document.querySelectorAll('.swipe-container:not([data-swipe-bound])')
+                .forEach(function (row) {
+                    row.dataset.swipeBound = 'true';
+                    bindRow(row);
+                });
+        }
+
+        bindNewRows();
+        document.body.addEventListener('htmx:load', bindNewRows);
+        document.body.addEventListener('infinite-scroll:appended', bindNewRows);
+
+        // htmx fires its own click handler before ours can preventDefault, so a
+        // drag or a tap on an open row is cancelled at the request instead.
+        document.body.addEventListener('htmx:beforeRequest', function (event) {
+            const element = event.detail.elt;
+            if (!element.classList.contains('pending-link')) return;
+            const row = element.closest('.swipe-container');
+            if (row && (row.dataset.suppressClick || row.classList.contains('is-open'))) {
+                event.preventDefault();
+                closeRow(row);
+            }
+        });
+
+        document.addEventListener('pointerdown', function (event) {
+            if (openRow && !openRow.contains(event.target)) closeRow(openRow);
+        }, true);
+
+        // Nudge the first row once ever, so the gesture is discoverable.
+        try {
+            const first = document.querySelector('.swipe-container');
+            if (first && !localStorage.getItem('recurringSwipeHintSeen')) {
+                first.classList.add('hint');
+                localStorage.setItem('recurringSwipeHintSeen', '1');
+            }
+        } catch (e) { /* private mode: the hint is optional */ }
+    })();
+
+    (function () {
+        // FLIP: when a skip/confirm swaps rows out-of-band, every [data-flip-key]
+        // element glides from where it was to where it lands; newcomers fade in.
+        const GLIDE = { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        let snapshot = null;
+
+        function flipElements() {
+            return document.querySelectorAll('[data-flip-key]');
+        }
+
+        function takeSnapshot() {
+            snapshot = new Map();
+            flipElements().forEach(function (el) {
+                snapshot.set(el.dataset.flipKey, el.getBoundingClientRect().top);
+            });
+        }
+
+        function play() {
+            const before = snapshot;
+            snapshot = null;
+            if (!before || reduceMotion.matches) return;
+            flipElements().forEach(function (el) {
+                const previousTop = before.get(el.dataset.flipKey);
+                if (previousTop === undefined) {
+                    el.animate(
+                        [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }],
+                        GLIDE
+                    );
+                    return;
+                }
+                const deltaY = previousTop - el.getBoundingClientRect().top;
+                if (Math.abs(deltaY) < 1) return;
+                el.animate([{ transform: 'translateY(' + deltaY + 'px)' }, { transform: 'none' }], GLIDE);
+            });
+        }
+
+        // One response can carry several oob swaps; snapshot before the first, play after the last.
+        document.body.addEventListener('htmx:oobBeforeSwap', function () {
+            if (!snapshot) {
+                takeSnapshot();
+                requestAnimationFrame(play);
+            }
+        });
+
+        function dismissRow(event) {
+            const form = event.detail.elt.closest('form');
+            if (!form || !form.querySelector('input[name="action"][value="dismiss"]')) return null;
+            return form.closest('.swipe-container');
+        }
+
+        document.body.addEventListener('htmx:beforeRequest', function (event) {
+            const row = dismissRow(event);
+            if (row && !row.classList.contains('is-committing')) row.classList.add('is-leaving');
+        });
+
+        document.body.addEventListener('htmx:afterRequest', function (event) {
+            if (event.detail.successful) return;
+            const row = dismissRow(event);
+            if (row) row.classList.remove('is-leaving', 'is-committing');
+        });
+    })();
+
+    (function () {
+        const modalEl = document.getElementById('clearPendingModal');
+        if (!modalEl) return;
+        const form = document.getElementById('clearPendingForm');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const list = form.querySelector('[data-role="list"]');
+        const idsHolder = form.querySelector('[data-role="ids"]');
+        const confirmButton = form.querySelector('[data-role="confirm"]');
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+        const DUE_BUCKETS = [['today', 'Today'], ['week', 'Past week'], ['older', 'Older']];
+
+        let items = [];
+        let selected = new Set();
+        let filters = {};
+        let groupBy = 'schedule';
+
+        const formatTotals = (chosen) => {
+            const bySymbol = new Map();
+            chosen.forEach((item) => bySymbol.set(item.symbol, (bySymbol.get(item.symbol) || 0) + item.amount));
+            return [...bySymbol].map(([symbol, total]) =>
+                symbol + total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+            ).join(' + ');
+        };
+
+        const formatAmount = (item) => item.symbol + item.amount.toLocaleString(
+            undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        );
+
+        async function fetchItems() {
+        const response = await fetch(modalEl.dataset.optionsUrl, { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error('options ' + response.status);
+        const data = await response.json();
+        return data.items.map((item) => ({ ...item, id: String(item.id), amount: parseFloat(item.amount) || 0 }));
+    }
+
+    function optionsFor(key) {
+            if (key === 'due') return DUE_BUCKETS.filter(([value]) => items.some((item) => item.due === value));
+            const seen = new Map();
+            items.forEach((item) => { if (!seen.has(item[key])) seen.set(item[key], item[key + 'Label']); });
+            return [...seen];
+        }
+
+        function renderFilters() {
+            form.querySelectorAll('[data-filter]').forEach((group) => {
+                const key = group.dataset.filter;
+                const options = optionsFor(key);
+                filters[key] = new Set(options.map(([value]) => value));
+                group.hidden = options.length < 2;
+                const chips = group.querySelector('.clear-chips');
+                chips.replaceChildren(...options.map(([value, label]) => {
+                    const chip = document.createElement('button');
+                    chip.type = 'button';
+                    chip.className = 'clear-chip';
+                    chip.textContent = label;
+                    chip.setAttribute('aria-pressed', 'true');
+                    chip.addEventListener('click', () => {
+                        const active = filters[key].has(value);
+                        active ? filters[key].delete(value) : filters[key].add(value);
+                        chip.setAttribute('aria-pressed', String(!active));
+                        renderList();
+                    });
+                    return chip;
+                }));
+            });
+        }
+
+        const visibleItems = () => items.filter((item) =>
+            Object.entries(filters).every(([key, allowed]) => allowed.has(item[key]))
+        );
+
+        function groupsOf(visible) {
+            const groups = new Map();
+            const order = groupBy === 'due' ? DUE_BUCKETS.map(([value]) => value) : [];
+            order.forEach((key) => groups.set(key, null));
+            visible.forEach((item) => {
+                const key = item[groupBy];
+                const label = groupBy === 'due'
+                    ? DUE_BUCKETS.find(([value]) => value === key)[1]
+                    : item[groupBy + 'Label'];
+                if (!groups.get(key)) groups.set(key, { label: label, items: [] });
+                groups.get(key).items.push(item);
+            });
+            return [...groups.values()].filter(Boolean);
+        }
+
+        function renderItem(item) {
+            const label = document.createElement('label');
+            label.className = 'clear-item' + (selected.has(item.id) ? '' : ' is-excluded');
+            const check = document.createElement('input');
+            check.type = 'checkbox';
+            check.className = 'clear-check';
+            check.checked = selected.has(item.id);
+            check.addEventListener('change', () => {
+                check.checked ? selected.add(item.id) : selected.delete(item.id);
+                renderList();
+            });
+            const body = document.createElement('span');
+            const amount = document.createElement('span');
+            amount.className = 'clear-item-amount';
+            amount.textContent = formatAmount(item);
+            const meta = document.createElement('span');
+            meta.className = 'clear-item-meta';
+            meta.textContent = [item.modeLabel, 'Due ' + item.dueLabel.toLowerCase(), item.accountLabel].join(' · ');
+            body.append(amount, document.createTextNode(item.scheduleLabel), meta);
+            label.append(check, body);
+            return label;
+        }
+
+        function renderGroup(group) {
+            const section = document.createElement('section');
+            section.className = 'clear-group';
+            const head = document.createElement('label');
+            head.className = 'clear-group-head';
+            const check = document.createElement('input');
+            check.type = 'checkbox';
+            check.className = 'clear-check';
+            const chosen = group.items.filter((item) => selected.has(item.id)).length;
+            check.checked = chosen === group.items.length;
+            check.indeterminate = chosen > 0 && chosen < group.items.length;
+            check.addEventListener('change', () => {
+                group.items.forEach((item) => check.checked ? selected.add(item.id) : selected.delete(item.id));
+                renderList();
+            });
+            const title = document.createElement('span');
+            title.textContent = group.label;
+            const count = document.createElement('span');
+            count.className = 'clear-group-count';
+            count.textContent = chosen + '/' + group.items.length;
+            head.append(check, title, count);
+            section.append(head, ...group.items.map(renderItem));
+            return section;
+        }
+
+        function renderList(animate) {
+            const visible = visibleItems();
+            const scroll = list.scrollTop;
+            if (!visible.length) {
+                const empty = document.createElement('p');
+                empty.className = 'clear-empty';
+                empty.textContent = 'No pending approvals match these filters.';
+                list.replaceChildren(empty);
+            } else {
+                list.replaceChildren(...groupsOf(visible).map(renderGroup));
+            }
+            if (!animate) {
+                list.querySelectorAll('.clear-group').forEach((group) => { group.style.animation = 'none'; });
+                list.scrollTop = scroll;
+            }
+
+            const chosen = visible.filter((item) => selected.has(item.id));
+            confirmButton.disabled = !chosen.length;
+            confirmButton.textContent = chosen.length
+                ? 'Skip ' + chosen.length + ' · ' + formatTotals(chosen)
+                : 'Nothing selected';
+        }
+
+        function setGroupBy(value) {
+            groupBy = value;
+            form.querySelectorAll('.clear-segment').forEach((segment) => {
+                segment.setAttribute('aria-checked', String(segment.dataset.group === value));
+            });
+            renderList(true);
+        }
+
+        form.querySelectorAll('.clear-segment').forEach((segment) => {
+            segment.addEventListener('click', () => setGroupBy(segment.dataset.group));
+        });
+
+        let opening = false;
+    document.body.addEventListener('click', async (event) => {
+        const trigger = event.target.closest('[data-clear-pending-open]');
+        if (!trigger || opening) return;
+        opening = true;
+        trigger.disabled = true;
+        try {
+            items = await fetchItems();
+        } catch (error) {
+            document.body.dispatchEvent(new CustomEvent('stToast', {
+                detail: { level: 'danger', text: "Couldn't load pending approvals. Try again." },
+            }));
+            return;
+        } finally {
+            opening = false;
+            trigger.disabled = false;
+        }
+        if (!items.length) return;
+        selected = new Set(items.map((item) => item.id));
+        filters = {};
+        form.querySelector('[data-role="total"]').textContent = items.length;
+        renderFilters();
+        setGroupBy('schedule');
+        modal.show();
+    });
+
+    function restoreRows() {
+            document.querySelectorAll('.swipe-container.is-clearing').forEach((row) => {
+                row.classList.remove('is-clearing');
+                row.style.removeProperty('height');
+                row.style.removeProperty('--clear-delay');
+            });
+        }
+
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const chosen = visibleItems().filter((item) => selected.has(item.id));
+            if (!chosen.length) return;
+
+            idsHolder.replaceChildren(...chosen.map((item) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'occurrence_ids';
+                input.value = item.id;
+                return input;
+            }));
+            modal.hide();
+
+            if (reduceMotion.matches) {
+                htmx.trigger(form, 'clear-confirmed');
+                return;
+            }
+            const STAGGER = 30;
+    const rows = chosen.map((item) => document.getElementById('pending-occurrence-' + item.id)).filter(Boolean);
+    rows.forEach((row, index) => {
+        row.style.height = row.offsetHeight + 'px';
+        row.style.setProperty('--clear-delay', Math.min(index, 12) * STAGGER + 'ms');
+        row.classList.add('is-clearing');
+    });
+    setTimeout(() => htmx.trigger(form, 'clear-confirmed'), rows.length ? 340 + Math.min(rows.length - 1, 12) * STAGGER : 0);
+        });
+
+        form.addEventListener('htmx:responseError', restoreRows);
+        form.addEventListener('htmx:sendError', restoreRows);
+        document.body.addEventListener('htmx:afterSettle', () => window.InfiniteScroll && window.InfiniteScroll.scan());
+    form.addEventListener('htmx:afterRequest', (event) => {
+            if (!event.detail.successful) {
+                document.body.dispatchEvent(new CustomEvent('stToast', {
+                    detail: { level: 'danger', text: "Couldn't skip those. Nothing was changed." },
+                }));
+            }
+        });
+    })();
+</script>

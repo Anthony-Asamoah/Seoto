@@ -1,75 +1,25 @@
 {% comment %}
-    The pending-approval block, re-rendered on its own after every skip/confirm.
-    htmx responses render it with oob=True so any request can refresh it regardless
-    of what the requesting element targeted.
+    The pending-approval preview, re-rendered out-of-band (oob=True) after every skip/confirm.
 {% endcomment %}
-{% load spending_extras %}
 <div id="pending-section"{% if oob %} hx-swap-oob="true"{% endif %}>
-    {% if pending_occurrences %}
-        <div class="pending-heading">
-            <h4 class="mb-0">Pending Approval ({{ pending_occurrences|length }})</h4>
-            {% if pending_occurrences|length > 1 %}
-                <button type="button" class="clear-pending-btn" data-clear-pending-open aria-haspopup="dialog">
-                    <i class="fas fa-broom"></i> Clear all
-                </button>
-            {% endif %}
-        </div>
-        <p class="row-hint touch-only">Tap a row to review · swipe left to skip</p>
-        {% for occurrence in pending_occurrences %}
-            {% with schedule=occurrence.recurring_transaction %}
-            <div class="swipe-container" data-occurrence-id="{{ occurrence.pk }}" data-swipe-commit="true"
-                 data-mode="{{ schedule.mode }}" data-mode-label="{{ schedule.get_mode_display }}"
-                 data-account-id="{{ schedule.account_id }}" data-account-name="{{ schedule.account.name }}"
-                 data-schedule-id="{{ schedule.pk }}"
-                 data-schedule-label="{{ schedule.details|default:schedule.get_mode_display|striptags|truncatechars:60 }}"
-                 data-due="{{ occurrence.scheduled_date|date:'Y-m-d' }}"
-                 data-due-label="{{ occurrence.scheduled_date|relative_date }}"
-                 data-amount="{{ schedule.amount|stringformat:'f' }}" data-symbol="{{ schedule.currency_symbol }}">
-                {# Action layer: sits behind the card, revealed as it slides left. #}
-                <div class="swipe-actions">
-                    <form method="post" action="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
-                          hx-post="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
-                          hx-swap="none">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="dismiss">
-                        <button type="submit" class="swipe-btn">
-                            <i class="fas fa-forward"></i> Skip
-                        </button>
-                    </form>
-                </div>
-
-                {# Content layer: the card body opens the approval modal. #}
-                <div class="swipe-content">
-                    <div class="pending-card">
-                        <a href="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
-                           class="pending-link" draggable="false"
-                           hx-get="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
-                           hx-target="#occurrenceModalBody"
-                           hx-swap="innerHTML">
-                            <div>
-                                <span class="pending-amount">{{ occurrence.recurring_transaction.currency }} {{ occurrence.recurring_transaction.amount|comma_amount }}</span>
-                                {{ occurrence.recurring_transaction.get_mode_display }}
-                                — {{ occurrence.recurring_transaction.details|default:"No description"|striptags }}
-                            </div>
-                            <div class="pending-meta">Due {{ occurrence.scheduled_date }}</div>
-                        </a>
-                        <div class="row-actions">
-                            <form method="post" action="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
-                                  hx-post="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
-                                  hx-swap="none">
-                                {% csrf_token %}
-                                <input type="hidden" name="action" value="dismiss">
-                                <button type="submit" class="row-skip-btn">
-                                    <i class="fas fa-forward"></i> Skip
-                                </button>
-                            </form>
-                        </div>
-                        <i class="fas fa-chevron-right pending-chevron touch-only ms-auto"></i>
-                    </div>
-                </div>
+    {% if pending_total %}
+        <div class="d-flex justify-content-between align-items-baseline mb-1" data-flip-key="pending-heading">
+            <h4 class="mb-0">Pending Approval ({{ pending_total }})</h4>
+            <div class="pending-heading-actions">
+                {% if pending_total > 1 %}
+                    <button type="button" class="clear-pending-btn" data-clear-pending-open aria-haspopup="dialog">
+                        <i class="fas fa-broom"></i> Clear all
+                    </button>
+                {% endif %}
+                {% if pending_total > pending_occurrences|length %}
+                    <a href="{% url 'spending_tracker:pending_occurrences' %}" class="see-all-link">See all <i class="fas fa-chevron-right"></i></a>
+                {% endif %}
             </div>
-            {% endwith %}
+        </div>
+        <p class="row-hint touch-only" data-flip-key="pending-hint">Tap a row to review · swipe left to skip</p>
+        {% for occurrence in pending_occurrences %}
+            {% include 'apps/spending_tracker/partials/_pending_occurrence_row.html' %}
         {% endfor %}
-        <hr class="my-4">
+        <hr class="my-4" data-flip-key="pending-divider">
     {% endif %}
 </div>

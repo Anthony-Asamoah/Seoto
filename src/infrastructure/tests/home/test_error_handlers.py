@@ -110,7 +110,7 @@ class CsrfFailureViewTests(TestCase):
         'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
     },
 )
-class PermissionDeniedPageTests(TestCase):
+class ErrorPageTests(TestCase):
     def test_private_post_renders_the_styled_403(self):
         author = User.objects.create_user('author', password='x')
         post = Post.objects.create(title='Secret', content='x', author=author, is_public=False)
@@ -119,3 +119,16 @@ class PermissionDeniedPageTests(TestCase):
 
         self.assertTemplateUsed(response, 'home/403.html')
         self.assertContains(response, 'You need to log in to view this post.', status_code=403)
+
+    def test_disallowed_host_renders_the_styled_400(self):
+        response = self.client.get('/', HTTP_HOST='evil.example')
+
+        self.assertContains(response, 'Error 400', status_code=400)
+
+    @override_settings(RATE_LIMIT_CONFIG={'/accounts/login/': {'max_requests': 0, 'window': 60}})
+    def test_rate_limit_page_for_browsers_and_plain_text_otherwise(self):
+        browser = self.client.post('/accounts/login/', HTTP_ACCEPT='text/html')
+        script = self.client.post('/accounts/login/', HTTP_ACCEPT='application/json')
+
+        self.assertContains(browser, 'Error 429', status_code=429)
+        self.assertNotContains(script, '<html', status_code=429)

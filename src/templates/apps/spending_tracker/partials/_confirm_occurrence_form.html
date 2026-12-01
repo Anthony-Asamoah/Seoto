@@ -15,6 +15,7 @@
           hx-target="closest .aura-page"
           hx-swap="outerHTML"
           hx-encoding="multipart/form-data"
+          hx-sync="body:queue all"
           {% endif %}>
         {% csrf_token %}
 
