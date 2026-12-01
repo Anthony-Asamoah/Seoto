@@ -114,10 +114,10 @@
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 const hasNext = res.headers.get('X-Has-Next') === '1';
                 const cursor = res.headers.get('X-Next-Cursor');
-                if (cursor) sentinel.dataset.cursor = cursor;
-                return res.text().then((html) => ({ html, hasNext }));
+                return res.text().then((html) => ({ html, hasNext, cursor }));
             })
-            .then(({ html, hasNext }) => {
+            .then(({ html, hasNext, cursor }) => {
+                if (cursor) sentinel.dataset.cursor = cursor;
                 log('appending', html.length, 'chars; hasNext:', hasNext);
                 target.insertAdjacentHTML('beforeend', html);
                 if (window.htmx) window.htmx.process(target);

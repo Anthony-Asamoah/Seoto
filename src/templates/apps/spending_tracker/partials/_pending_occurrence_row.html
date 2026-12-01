@@ -5,7 +5,7 @@
     <div class="swipe-actions">
         <form method="post" action="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
               hx-post="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
-              hx-swap="none">
+              hx-swap="none" hx-sync="body:queue all">
             {% csrf_token %}
             <input type="hidden" name="action" value="dismiss">
             <button type="submit" class="swipe-btn">
@@ -32,7 +32,7 @@
             <div class="row-actions">
                 <form method="post" action="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
                       hx-post="{% url 'spending_tracker:confirm_recurring_occurrence' occurrence.pk %}"
-                      hx-swap="none">
+                      hx-swap="none" hx-sync="body:queue all">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="dismiss">
                     <button type="submit" class="row-skip-btn">

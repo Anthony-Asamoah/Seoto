@@ -1917,6 +1917,25 @@ def delete_recurring_transaction(request, pk):
     return redirect('spending_tracker:recurring_list')
 
 
+def _occurrence_already_handled(request, occurrence, is_htmx):
+    if is_htmx:
+        return _pending_section_response(
+            request, occurrence.pk, toast=('info', 'This one was already handled.'), close_modal=True
+        )
+    if occurrence.transaction_id:
+        messages.info(request, 'This recurring transaction was already confirmed.')
+        return redirect(f"{reverse('spending_tracker:transaction_list')}?highlight={occurrence.transaction_id}")
+    messages.info(request, 'This recurring transaction occurrence was already dismissed.')
+    return redirect('spending_tracker:recurring_list')
+
+
+def _claim_pending_occurrence(pk, status):
+    """Conditional update so overlapping requests resolve an occurrence exactly once."""
+    return RecurringTransactionOccurrence.objects.filter(
+        pk=pk, status=RecurringOccurrenceStatusChoices.PENDING
+    ).update(status=status, resolved_at=timezone.now()) == 1
+
+
 @login_required
 def confirm_recurring_occurrence(request, pk):
     """Approve or dismiss a pending recurring transaction occurrence (the notification's CTA target).
@@ -1945,15 +1964,7 @@ def confirm_recurring_occurrence(request, pk):
     # Stale notification link (already acted on, e.g. from a re-delivered push or a second tab).
     # Send the user to where the outcome actually lives instead of re-showing a dead approval form.
     if occurrence.status != RecurringOccurrenceStatusChoices.PENDING:
-        if is_htmx:
-            return _pending_section_response(
-                request, pk, toast=('info', 'This one was already handled.'), close_modal=True
-            )
-        if occurrence.transaction_id:
-            messages.info(request, 'This recurring transaction was already confirmed.')
-            return redirect(f"{reverse('spending_tracker:transaction_list')}?highlight={occurrence.transaction_id}")
-        messages.info(request, 'This recurring transaction occurrence was already dismissed.')
-        return redirect('spending_tracker:recurring_list')
+        return _occurrence_already_handled(request, occurrence, is_htmx)
 
     recurring_transaction = occurrence.recurring_transaction
     form = None
@@ -1963,9 +1974,9 @@ def confirm_recurring_occurrence(request, pk):
 
         # Skipping resolves the occurrence outright; there is nothing to validate.
         if action == 'dismiss':
-            occurrence.status = RecurringOccurrenceStatusChoices.DISMISSED
-            occurrence.resolved_at = timezone.now()
-            occurrence.save()
+            if not _claim_pending_occurrence(pk, RecurringOccurrenceStatusChoices.DISMISSED):
+                occurrence.refresh_from_db()
+                return _occurrence_already_handled(request, occurrence, is_htmx)
             if is_htmx:
                 return _pending_section_response(
                     request, pk, toast=('success', 'Skipped this one.'), close_modal=True
@@ -1983,16 +1994,17 @@ def confirm_recurring_occurrence(request, pk):
         if form.is_valid():
             tags = Tag.get_or_create_from_input(request.user, form.cleaned_data['tags_input'])
             with atomic():
-                # A fresh instance, so Transaction.save() takes its create branch and applies
-                # the balance impact exactly once. mode/currency/reference are already on it.
-                created_transaction = form.save(commit=False)
-                created_transaction.save()
-                created_transaction.tags.set(tags)
-
-                occurrence.status = RecurringOccurrenceStatusChoices.CONFIRMED
-                occurrence.transaction = created_transaction
-                occurrence.resolved_at = timezone.now()
-                occurrence.save()
+                claimed = _claim_pending_occurrence(pk, RecurringOccurrenceStatusChoices.CONFIRMED)
+                if claimed:
+                    # A fresh instance, so Transaction.save() takes its create branch and applies
+                    # the balance impact exactly once. mode/currency/reference are already on it.
+                    created_transaction = form.save(commit=False)
+                    created_transaction.save()
+                    created_transaction.tags.set(tags)
+                    RecurringTransactionOccurrence.objects.filter(pk=pk).update(transaction=created_transaction)
+            if not claimed:
+                occurrence.refresh_from_db()
+                return _occurrence_already_handled(request, occurrence, is_htmx)
             try:
                 from domains.pwa.services import send_push_notification
                 send_push_notification(
