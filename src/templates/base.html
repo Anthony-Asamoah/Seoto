@@ -1011,20 +1011,32 @@
             }
         }
 
-        /* iOS 26 blurs a band below the status bar in standalone mode; keep the title clear of it */
         @media (display-mode: standalone) {
             .page-container {
-                padding-top: calc(env(safe-area-inset-top) + 20px);
+                padding-top: env(safe-area-inset-top);
             }
+        }
 
-            body::before {
-                content: "";
-                position: fixed;
-                inset: 0 0 auto;
-                height: env(safe-area-inset-top);
-                background: var(--theme-background, #fff);
-                z-index: 1030;
-                pointer-events: none;
+        /* iOS 26 blurs a band below the status bar in standalone mode; keep content out of it */
+        @supports (-webkit-touch-callout: none) {
+            @media (display-mode: standalone) {
+                :root {
+                    --ios-top-inset: calc(env(safe-area-inset-top) + 20px);
+                }
+
+                .page-container {
+                    padding-top: var(--ios-top-inset);
+                }
+
+                body::before {
+                    content: "";
+                    position: fixed;
+                    inset: 0 0 auto;
+                    height: var(--ios-top-inset);
+                    background-color: inherit;
+                    z-index: 1030;
+                    pointer-events: none;
+                }
             }
         }
 
