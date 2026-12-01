@@ -301,6 +301,7 @@
         let selected = new Set();
         let filters = {};
         let groupBy = 'schedule';
+        let expanded = new Set();
 
         const formatTotals = (chosen) => {
             const bySymbol = new Map();
@@ -365,7 +366,7 @@
                 const label = groupBy === 'due'
                     ? DUE_BUCKETS.find(([value]) => value === key)[1]
                     : item[groupBy + 'Label'];
-                if (!groups.get(key)) groups.set(key, { label: label, items: [] });
+                if (!groups.get(key)) groups.set(key, { key: String(key), label: label, items: [] });
                 groups.get(key).items.push(item);
             });
             return [...groups.values()].filter(Boolean);
@@ -395,27 +396,43 @@
         }
 
         function renderGroup(group) {
-            const section = document.createElement('section');
+            const section = document.createElement('details');
             section.className = 'clear-group';
-            const head = document.createElement('label');
+            section.open = expanded.has(group.key);
+            section.addEventListener('toggle', () => {
+                section.open ? expanded.add(group.key) : expanded.delete(group.key);
+            });
+
+            const head = document.createElement('summary');
             head.className = 'clear-group-head';
             const check = document.createElement('input');
             check.type = 'checkbox';
             check.className = 'clear-check';
-            const chosen = group.items.filter((item) => selected.has(item.id)).length;
-            check.checked = chosen === group.items.length;
-            check.indeterminate = chosen > 0 && chosen < group.items.length;
+            check.setAttribute('aria-label', 'Select all in ' + group.label);
+            const chosen = group.items.filter((item) => selected.has(item.id));
+            check.checked = chosen.length === group.items.length;
+            check.indeterminate = chosen.length > 0 && chosen.length < group.items.length;
+            check.addEventListener('click', (event) => event.stopPropagation());
             check.addEventListener('change', () => {
                 group.items.forEach((item) => check.checked ? selected.add(item.id) : selected.delete(item.id));
                 renderList();
             });
             const title = document.createElement('span');
+            title.className = 'clear-group-title';
             title.textContent = group.label;
             const count = document.createElement('span');
             count.className = 'clear-group-count';
-            count.textContent = chosen + '/' + group.items.length;
-            head.append(check, title, count);
-            section.append(head, ...group.items.map(renderItem));
+            count.textContent = chosen.length + '/' + group.items.length
+                + (chosen.length ? ' · ' + formatTotals(chosen) : '');
+            const chevron = document.createElement('i');
+            chevron.className = 'fas fa-chevron-down clear-group-chevron';
+            chevron.setAttribute('aria-hidden', 'true');
+            head.append(check, title, count, chevron);
+
+            const body = document.createElement('div');
+            body.className = 'clear-group-items';
+            body.append(...group.items.map(renderItem));
+            section.append(head, body);
             return section;
         }
 
@@ -444,6 +461,7 @@
 
         function setGroupBy(value) {
             groupBy = value;
+            expanded = new Set();
             form.querySelectorAll('.clear-segment').forEach((segment) => {
                 segment.setAttribute('aria-checked', String(segment.dataset.group === value));
             });

@@ -445,25 +445,70 @@
     overscroll-behavior: contain;
 }
 
-.clear-group { animation: clear-group-in 0.22s ease-in-out both; }
-.clear-group + .clear-group { margin-top: 12px; }
+.clear-list { interpolate-size: allow-keywords; }
+
+.clear-group {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.6);
+    animation: clear-group-in 0.22s ease-in-out both;
+}
+.clear-group + .clear-group { margin-top: 8px; }
+
+.clear-group::details-content {
+    block-size: 0;
+    overflow: hidden;
+    transition: block-size 0.28s ease-in-out, content-visibility 0.28s ease-in-out allow-discrete;
+}
+.clear-group[open]::details-content { block-size: auto; }
 
 .clear-group-head {
+    list-style: none;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 6px 12px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    cursor: pointer;
     font-family: 'Fraunces', serif;
     font-style: italic;
     font-weight: 600;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
+    color: var(--ink);
+    transition: background 0.15s ease-in-out;
+}
+.clear-group-head::-webkit-details-marker { display: none; }
+.clear-group-head:hover { background: rgba(27, 30, 43, 0.04); }
+.clear-group-head:focus-visible { outline: 2px solid var(--mode); outline-offset: -2px; }
+.clear-group-head .clear-check { margin-top: 0; }
+
+.clear-group-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.clear-group-count {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-style: normal;
+    font-size: 0.72rem;
+    letter-spacing: 0;
+    text-transform: none;
     color: var(--ink-soft);
-    cursor: pointer;
 }
 
-.clear-group-count { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-style: normal; }
+.clear-group-chevron {
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    color: var(--ink-soft);
+    transition: transform 0.28s ease-in-out;
+}
+.clear-group[open] .clear-group-chevron { transform: rotate(180deg); }
+
+.clear-group-items {
+    padding: 0 6px 6px;
+    border-top: 1px dashed var(--line);
+}
 
 .clear-item {
     display: flex;
@@ -564,6 +609,7 @@
 
 @media (prefers-reduced-motion: reduce) {
     .clear-group, .swipe-container.is-clearing { animation: none; }
+    .clear-group::details-content, .clear-group-chevron { transition: none; }
     #clearPendingModal.fade .modal-dialog { transition: none; }
     .clear-chip, .clear-segment, .clear-item, .clear-pending-btn { transition: none; }
 }
