@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+
+{% block title %} - Pending Approvals {% endblock %}
+
+{% block style %}
+    {% include 'apps/spending_tracker/partials/_recurring_rows_style.html' %}
+    <style>
+        .list-shell {
+            max-width: 760px;
+            margin-inline: auto;
+        }
+
+        .infinite-sentinel {
+            min-height: 40px;
+            padding: 10px 0;
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="header">
+        <h1>
+            <a href="{% url 'spending_tracker:dashboard' %}" class="crumb">Expense & Income</a> -
+            <a href="{% url 'spending_tracker:recurring_list' %}" class="crumb">Recurring</a> - Pending Approval
+        </h1>
+    </div>
+
+    <div class="main container list-shell">
+        {% include 'apps/spending_tracker/partials/_pending_summary.html' %}
+
+        <div id="pending-list">
+            {% include 'apps/spending_tracker/partials/_pending_rows_fragment.html' %}
+        </div>
+
+        {% if next_cursor %}
+            <div class="infinite-sentinel"
+                 data-infinite-scroll-sentinel
+                 data-url="{% url 'spending_tracker:pending_occurrences' %}"
+                 data-next-page="2"
+                 data-cursor="{{ next_cursor }}"
+                 data-target="#pending-list">
+                <div class="d-flex align-items-center justify-content-center gap-2 py-2">
+                    <div class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></div>
+                    <span class="text-muted small">Loading more…</span>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    {% include 'apps/spending_tracker/partials/_occurrence_modal.html' %}
+{% endblock %}
+
+{% block script %}
+    {% include 'apps/spending_tracker/partials/_recurring_rows_script.html' %}
+{% endblock %}

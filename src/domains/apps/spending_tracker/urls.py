@@ -30,6 +30,7 @@ urlpatterns = [
 
     # Recurring Transactions (scheduling itself happens via add_transaction/transactions/add/)
     path('recurring/', views.recurring_list, name='recurring_list'),
+    path('recurring/pending/', views.pending_occurrences, name='pending_occurrences'),
     path('recurring/<int:pk>/edit/', views.edit_recurring_transaction, name='edit_recurring_transaction'),
     path('recurring/<int:pk>/toggle/', views.toggle_recurring_transaction, name='toggle_recurring_transaction'),
     path('recurring/<int:pk>/delete/', views.delete_recurring_transaction, name='delete_recurring_transaction'),

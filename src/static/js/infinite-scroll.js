@@ -26,6 +26,7 @@
         const params = new URLSearchParams();
         params.set('partial', '1');
         params.set('page', page);
+        if (sentinel.dataset.cursor) params.set('cursor', sentinel.dataset.cursor);
 
         const extra = sentinel.dataset.extraQuery || '';
         if (extra) {
@@ -33,7 +34,7 @@
             if (cleaned) {
                 const extraParams = new URLSearchParams(cleaned);
                 extraParams.forEach((value, key) => {
-                    if (key !== 'partial' && key !== 'page') {
+                    if (key !== 'partial' && key !== 'page' && key !== 'cursor') {
                         params.set(key, value);
                     }
                 });
@@ -112,11 +113,15 @@
                 log('response', res.status, 'X-Has-Next:', res.headers.get('X-Has-Next'));
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 const hasNext = res.headers.get('X-Has-Next') === '1';
+                const cursor = res.headers.get('X-Next-Cursor');
+                if (cursor) sentinel.dataset.cursor = cursor;
                 return res.text().then((html) => ({ html, hasNext }));
             })
             .then(({ html, hasNext }) => {
                 log('appending', html.length, 'chars; hasNext:', hasNext);
                 target.insertAdjacentHTML('beforeend', html);
+                if (window.htmx) window.htmx.process(target);
+                target.dispatchEvent(new CustomEvent('infinite-scroll:appended', { bubbles: true }));
                 sentinel.dataset.loading = '0';
 
                 if (hasNext) {
