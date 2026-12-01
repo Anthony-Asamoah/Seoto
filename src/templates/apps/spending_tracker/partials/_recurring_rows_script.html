@@ -1,0 +1,270 @@
+{% load static %}
+<script src="{% static 'js/htmx.min.js' %}"></script>
+<script>
+    // Skip/approve go over htmx: the pending block comes back out-of-band, so
+    // only it re-renders. The modal is driven by HX-Trigger headers.
+    (function () {
+        const modalEl = document.getElementById('occurrenceModal');
+        const modalBody = document.getElementById('occurrenceModalBody');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+        document.body.addEventListener('htmx:afterSwap', function (event) {
+            if (event.target === modalBody && modalBody.children.length) modal.show();
+        });
+
+        // A successful confirm empties the modal body; hide rather than leave a shell.
+        document.body.addEventListener('closeOccurrenceModal', function () {
+            modal.hide();
+        });
+
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            modalBody.replaceChildren();
+        });
+
+        // The messages framework only renders on a full load, so htmx responses
+        // carry their message in an HX-Trigger and reuse the same toast markup.
+        document.body.addEventListener('stToast', function (event) {
+            const detail = event.detail || {};
+            let tray = document.getElementById('toast-tray');
+            if (!tray) {
+                tray = document.createElement('div');
+                tray.id = 'toast-tray';
+                tray.setAttribute('aria-live', 'polite');
+                document.body.appendChild(tray);
+            }
+            const toast = document.createElement('div');
+            toast.className = 'toast-item alert alert-' + (detail.level || 'success');
+            toast.setAttribute('role', 'alert');
+            toast.textContent = detail.text || '';
+            tray.appendChild(toast);
+            requestAnimationFrame(function () {
+                requestAnimationFrame(function () { toast.classList.add('visible'); });
+            });
+            setTimeout(function () {
+                toast.classList.add('dismiss');
+                toast.addEventListener('transitionend', function () { toast.remove(); });
+            }, 4000);
+        });
+    })();
+
+    (function () {
+        // Mirrors the media query in this page's stylesheet: only touch
+        // devices swipe, everything else uses the in-row buttons.
+        const SWIPE_QUERY = '(hover: none) and (pointer: coarse)';
+        if (!window.matchMedia(SWIPE_QUERY).matches) return;
+
+        // Past this much travel a single-action row counts as committed and
+        // submits on release, the way a full swipe in Mail does.
+        const commitDistance = (el) => Math.min(el.offsetWidth * 0.5, 220);
+        const actionWidth = (el) => parseInt(
+            getComputedStyle(el).getPropertyValue('--swipe-action-w'), 10
+        ) || 104;
+
+        let openRow = null;
+
+        function closeRow(row) {
+            if (!row) return;
+            row.classList.remove('is-open');
+            if (openRow === row) openRow = null;
+        }
+
+        function openRowExclusive(row) {
+            if (openRow && openRow !== row) closeRow(openRow);
+            row.classList.add('is-open');
+            openRow = row;
+        }
+
+        function bindRow(row) {
+            const content = row.querySelector('.swipe-content');
+            const link = row.querySelector('.pending-link, .card-tap-target');
+            const commitForm = row.dataset.swipeCommit === 'true'
+                ? row.querySelector('.swipe-actions form')
+                : null;
+
+            let startX = 0, startY = 0, offset = 0;
+            let pointerId = null, tracking = false, sliding = false;
+
+            content.addEventListener('pointerdown', function (event) {
+                pointerId = event.pointerId;
+                startX = event.clientX;
+                startY = event.clientY;
+                offset = 0;
+                tracking = true;
+                sliding = false;
+                row.classList.remove('hint');
+            });
+
+            content.addEventListener('pointermove', function (event) {
+                if (!tracking || event.pointerId !== pointerId) return;
+
+                const dx = event.clientX - startX;
+                const dy = event.clientY - startY;
+
+                // Decide once whether this is a swipe or a scroll; vertical
+                // intent hands the gesture back to the page for good.
+                if (!sliding) {
+                    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+                    if (Math.abs(dy) > Math.abs(dx)) {
+                        tracking = false;
+                        return;
+                    }
+                    sliding = true;
+                    row.classList.add('is-dragging');
+                    content.setPointerCapture(pointerId);
+                }
+
+                const width = actionWidth(row);
+                let x = (row.classList.contains('is-open') ? -width : 0) + dx;
+                if (x > 0) x = 0;                                // nothing to reveal right
+                if (x < -width) x = -width + (x + width) * 0.55; // resist past the action
+                offset = x;
+                content.style.transform = 'translate3d(' + x + 'px, 0, 0)';
+                event.preventDefault();
+            });
+
+            function release() {
+                if (!tracking) return;
+                tracking = false;
+                if (!sliding) return;
+
+                row.classList.remove('is-dragging');
+                content.style.transform = '';
+
+                const width = actionWidth(row);
+                if (commitForm && offset <= -commitDistance(row)) {
+                    closeRow(row);
+                    row.classList.add('is-committing');
+                    setTimeout(function () { commitForm.requestSubmit(); }, 240);
+                } else if (offset <= -width * 0.45) {
+                    openRowExclusive(row);
+                } else {
+                    closeRow(row);
+                }
+
+                // Swallow the click the browser fires at the end of a drag.
+                row.dataset.suppressClick = 'true';
+                setTimeout(function () { delete row.dataset.suppressClick; }, 0);
+            }
+
+            content.addEventListener('pointerup', release);
+            content.addEventListener('pointercancel', release);
+
+            if (link) {
+                link.addEventListener('click', function (event) {
+                    // A drag, or a tap on an open row, closes rather than navigates.
+                    if (row.dataset.suppressClick || row.classList.contains('is-open')) {
+                        event.preventDefault();
+                        closeRow(row);
+                    }
+                });
+            }
+
+            // Keyboard/screen-reader: focusing an action slides it into view.
+            row.querySelectorAll('.swipe-btn').forEach(function (button) {
+                button.addEventListener('focus', function () { openRowExclusive(row); });
+                button.addEventListener('blur', function () { closeRow(row); });
+            });
+        }
+
+        // Re-run after every htmx swap: the pending rows are replaced wholesale.
+        function bindNewRows() {
+            document.querySelectorAll('.swipe-container:not([data-swipe-bound])')
+                .forEach(function (row) {
+                    row.dataset.swipeBound = 'true';
+                    bindRow(row);
+                });
+        }
+
+        bindNewRows();
+        document.body.addEventListener('htmx:load', bindNewRows);
+        document.body.addEventListener('infinite-scroll:appended', bindNewRows);
+
+        // htmx fires its own click handler before ours can preventDefault, so a
+        // drag or a tap on an open row is cancelled at the request instead.
+        document.body.addEventListener('htmx:beforeRequest', function (event) {
+            const element = event.detail.elt;
+            if (!element.classList.contains('pending-link')) return;
+            const row = element.closest('.swipe-container');
+            if (row && (row.dataset.suppressClick || row.classList.contains('is-open'))) {
+                event.preventDefault();
+                closeRow(row);
+            }
+        });
+
+        document.addEventListener('pointerdown', function (event) {
+            if (openRow && !openRow.contains(event.target)) closeRow(openRow);
+        }, true);
+
+        // Nudge the first row once ever, so the gesture is discoverable.
+        try {
+            const first = document.querySelector('.swipe-container');
+            if (first && !localStorage.getItem('recurringSwipeHintSeen')) {
+                first.classList.add('hint');
+                localStorage.setItem('recurringSwipeHintSeen', '1');
+            }
+        } catch (e) { /* private mode: the hint is optional */ }
+    })();
+
+    (function () {
+        // FLIP: when a skip/confirm swaps rows out-of-band, every [data-flip-key]
+        // element glides from where it was to where it lands; newcomers fade in.
+        const GLIDE = { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' };
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        let snapshot = null;
+
+        function flipElements() {
+            return document.querySelectorAll('[data-flip-key]');
+        }
+
+        function takeSnapshot() {
+            snapshot = new Map();
+            flipElements().forEach(function (el) {
+                snapshot.set(el.dataset.flipKey, el.getBoundingClientRect().top);
+            });
+        }
+
+        function play() {
+            const before = snapshot;
+            snapshot = null;
+            if (!before || reduceMotion.matches) return;
+            flipElements().forEach(function (el) {
+                const previousTop = before.get(el.dataset.flipKey);
+                if (previousTop === undefined) {
+                    el.animate(
+                        [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }],
+                        GLIDE
+                    );
+                    return;
+                }
+                const deltaY = previousTop - el.getBoundingClientRect().top;
+                if (Math.abs(deltaY) < 1) return;
+                el.animate([{ transform: 'translateY(' + deltaY + 'px)' }, { transform: 'none' }], GLIDE);
+            });
+        }
+
+        // One response can carry several oob swaps; snapshot before the first, play after the last.
+        document.body.addEventListener('htmx:oobBeforeSwap', function () {
+            if (!snapshot) {
+                takeSnapshot();
+                requestAnimationFrame(play);
+            }
+        });
+
+        function dismissRow(event) {
+            const form = event.detail.elt.closest('form');
+            if (!form || !form.querySelector('input[name="action"][value="dismiss"]')) return null;
+            return form.closest('.swipe-container');
+        }
+
+        document.body.addEventListener('htmx:beforeRequest', function (event) {
+            const row = dismissRow(event);
+            if (row && !row.classList.contains('is-committing')) row.classList.add('is-leaving');
+        });
+
+        document.body.addEventListener('htmx:afterRequest', function (event) {
+            if (event.detail.successful) return;
+            const row = dismissRow(event);
+            if (row) row.classList.remove('is-leaving', 'is-committing');
+        });
+    })();
+</script>

@@ -4,6 +4,7 @@ import uuid
 from collections import OrderedDict, defaultdict
 from datetime import timedelta, datetime, date
 from decimal import Decimal
+from urllib.parse import urlparse
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -1735,26 +1736,55 @@ def create_transaction_api(request):
 
 
 # Recurring Transactions
+PENDING_PREVIEW_SIZE = 3
+PENDING_PAGE_SIZE = 10
+
+
 def _pending_occurrences_for(user):
     return RecurringTransactionOccurrence.objects.filter(
         recurring_transaction__user=user,
         status=RecurringOccurrenceStatusChoices.PENDING,
-    ).select_related('recurring_transaction')
+    ).select_related('recurring_transaction').order_by('-scheduled_date', '-pk')
 
 
-def _pending_section_response(request, toast=None, close_modal=False):
-    """The pending-approval block as an out-of-band swap.
+def _pending_preview_context(user):
+    pending_occurrences = _pending_occurrences_for(user)
+    return {
+        'pending_occurrences': pending_occurrences[:PENDING_PREVIEW_SIZE],
+        'pending_total': pending_occurrences.count(),
+    }
 
-    Every htmx action on the recurring list answers with this, so the requesting
-    element never has to know where the block lives. Messages can't come back as
-    toasts through the messages framework mid-page, so they ride an HX-Trigger.
-    """
-    html = render_to_string(
-        'apps/spending_tracker/partials/_pending_occurrences.html',
-        {'pending_occurrences': _pending_occurrences_for(request.user), 'oob': True},
-        request=request,
-    )
-    response = HttpResponse(html)
+
+def _occurrence_cursor(occurrence):
+    return f'{occurrence.scheduled_date.isoformat()}_{occurrence.pk}'
+
+
+def _after_occurrence_cursor(queryset, cursor):
+    try:
+        raw_date, raw_pk = cursor.split('_', 1)
+        scheduled_date, pk = date.fromisoformat(raw_date), int(raw_pk)
+    except (ValueError, AttributeError):
+        return queryset
+    return queryset.filter(Q(scheduled_date__lt=scheduled_date) | Q(scheduled_date=scheduled_date, pk__lt=pk))
+
+
+def _is_pending_page(request):
+    current_url = request.headers.get('HX-Current-URL', '')
+    return urlparse(current_url).path == reverse('spending_tracker:pending_occurrences')
+
+
+def _pending_section_response(request, occurrence_pk, toast=None, close_modal=False):
+    """Out-of-band answer to every pending-row action; the full list drops only the row to keep scrolled-in pages."""
+    if _is_pending_page(request):
+        template_name = 'apps/spending_tracker/partials/_pending_row_removed.html'
+        context = {
+            'occurrence_pk': occurrence_pk,
+            'pending_total': _pending_occurrences_for(request.user).count(),
+        }
+    else:
+        template_name = 'apps/spending_tracker/partials/_pending_occurrences.html'
+        context = {**_pending_preview_context(request.user), 'oob': True}
+    response = HttpResponse(render_to_string(template_name, context, request=request))
 
     triggers = {}
     if toast:
@@ -1825,18 +1855,44 @@ def edit_recurring_transaction(request, pk):
 
 @login_required
 def recurring_list(request):
-    """List the user's recurring transaction schedules and any pending approvals."""
+    """List the user's recurring transaction schedules and a preview of pending approvals."""
     recurring_transactions = RecurringTransaction.objects.filter(user=request.user).select_related(
         'account', 'destination_account', 'category'
     )
-    pending_occurrences = _pending_occurrences_for(request.user)
-
     context = {
         'recurring_transactions': recurring_transactions,
-        'pending_occurrences': pending_occurrences,
         'currency_symbol': _get_currency_symbol(request.user),
+        **_pending_preview_context(request.user),
     }
     return render(request, 'apps/spending_tracker/recurring_list.html', context)
+
+
+@login_required
+def pending_occurrences(request):
+    """Every pending approval, keyset-paginated so skipping rows never shifts the next page."""
+    pending = _pending_occurrences_for(request.user)
+    cursor = request.GET.get('cursor')
+    page = list((_after_occurrence_cursor(pending, cursor) if cursor else pending)[:PENDING_PAGE_SIZE + 1])
+    has_next = len(page) > PENDING_PAGE_SIZE
+    page = page[:PENDING_PAGE_SIZE]
+    next_cursor = _occurrence_cursor(page[-1]) if has_next else ''
+
+    if _is_partial(request):
+        response = HttpResponse(render_to_string(
+            'apps/spending_tracker/partials/_pending_rows_fragment.html',
+            {'pending_occurrences': page},
+            request=request,
+        ))
+        response['X-Has-Next'] = '1' if has_next else '0'
+        response['X-Next-Cursor'] = next_cursor
+        return response
+
+    context = {
+        'pending_occurrences': page,
+        'pending_total': pending.count(),
+        'next_cursor': next_cursor,
+    }
+    return render(request, 'apps/spending_tracker/pending_occurrences.html', context)
 
 
 @login_required
@@ -1861,6 +1917,25 @@ def delete_recurring_transaction(request, pk):
     return redirect('spending_tracker:recurring_list')
 
 
+def _occurrence_already_handled(request, occurrence, is_htmx):
+    if is_htmx:
+        return _pending_section_response(
+            request, occurrence.pk, toast=('info', 'This one was already handled.'), close_modal=True
+        )
+    if occurrence.transaction_id:
+        messages.info(request, 'This recurring transaction was already confirmed.')
+        return redirect(f"{reverse('spending_tracker:transaction_list')}?highlight={occurrence.transaction_id}")
+    messages.info(request, 'This recurring transaction occurrence was already dismissed.')
+    return redirect('spending_tracker:recurring_list')
+
+
+def _claim_pending_occurrence(pk, status):
+    """Conditional update so overlapping requests resolve an occurrence exactly once."""
+    return RecurringTransactionOccurrence.objects.filter(
+        pk=pk, status=RecurringOccurrenceStatusChoices.PENDING
+    ).update(status=status, resolved_at=timezone.now()) == 1
+
+
 @login_required
 def confirm_recurring_occurrence(request, pk):
     """Approve or dismiss a pending recurring transaction occurrence (the notification's CTA target).
@@ -1877,7 +1952,7 @@ def confirm_recurring_occurrence(request, pk):
     if occurrence is None:
         if is_htmx:
             return _pending_section_response(
-                request, toast=('info', 'This recurring transaction no longer exists.'), close_modal=True
+                request, pk, toast=('info', 'This recurring transaction no longer exists.'), close_modal=True
             )
         messages.info(request, 'This recurring transaction no longer exists.')
         return redirect('spending_tracker:recurring_list')
@@ -1889,15 +1964,7 @@ def confirm_recurring_occurrence(request, pk):
     # Stale notification link (already acted on, e.g. from a re-delivered push or a second tab).
     # Send the user to where the outcome actually lives instead of re-showing a dead approval form.
     if occurrence.status != RecurringOccurrenceStatusChoices.PENDING:
-        if is_htmx:
-            return _pending_section_response(
-                request, toast=('info', 'This one was already handled.'), close_modal=True
-            )
-        if occurrence.transaction_id:
-            messages.info(request, 'This recurring transaction was already confirmed.')
-            return redirect(f"{reverse('spending_tracker:transaction_list')}?highlight={occurrence.transaction_id}")
-        messages.info(request, 'This recurring transaction occurrence was already dismissed.')
-        return redirect('spending_tracker:recurring_list')
+        return _occurrence_already_handled(request, occurrence, is_htmx)
 
     recurring_transaction = occurrence.recurring_transaction
     form = None
@@ -1907,12 +1974,12 @@ def confirm_recurring_occurrence(request, pk):
 
         # Skipping resolves the occurrence outright; there is nothing to validate.
         if action == 'dismiss':
-            occurrence.status = RecurringOccurrenceStatusChoices.DISMISSED
-            occurrence.resolved_at = timezone.now()
-            occurrence.save()
+            if not _claim_pending_occurrence(pk, RecurringOccurrenceStatusChoices.DISMISSED):
+                occurrence.refresh_from_db()
+                return _occurrence_already_handled(request, occurrence, is_htmx)
             if is_htmx:
                 return _pending_section_response(
-                    request, toast=('success', 'Skipped this one.'), close_modal=True
+                    request, pk, toast=('success', 'Skipped this one.'), close_modal=True
                 )
             messages.success(request, 'Skipped this one.')
             return redirect('spending_tracker:recurring_list')
@@ -1927,16 +1994,17 @@ def confirm_recurring_occurrence(request, pk):
         if form.is_valid():
             tags = Tag.get_or_create_from_input(request.user, form.cleaned_data['tags_input'])
             with atomic():
-                # A fresh instance, so Transaction.save() takes its create branch and applies
-                # the balance impact exactly once. mode/currency/reference are already on it.
-                created_transaction = form.save(commit=False)
-                created_transaction.save()
-                created_transaction.tags.set(tags)
-
-                occurrence.status = RecurringOccurrenceStatusChoices.CONFIRMED
-                occurrence.transaction = created_transaction
-                occurrence.resolved_at = timezone.now()
-                occurrence.save()
+                claimed = _claim_pending_occurrence(pk, RecurringOccurrenceStatusChoices.CONFIRMED)
+                if claimed:
+                    # A fresh instance, so Transaction.save() takes its create branch and applies
+                    # the balance impact exactly once. mode/currency/reference are already on it.
+                    created_transaction = form.save(commit=False)
+                    created_transaction.save()
+                    created_transaction.tags.set(tags)
+                    RecurringTransactionOccurrence.objects.filter(pk=pk).update(transaction=created_transaction)
+            if not claimed:
+                occurrence.refresh_from_db()
+                return _occurrence_already_handled(request, occurrence, is_htmx)
             try:
                 from domains.pwa.services import send_push_notification
                 send_push_notification(
@@ -1949,7 +2017,7 @@ def confirm_recurring_occurrence(request, pk):
                 logger.warning(f'Failed to send push notification: {e}')
             if is_htmx:
                 return _pending_section_response(
-                    request, toast=('success', 'Confirmed.'), close_modal=True
+                    request, pk, toast=('success', 'Confirmed.'), close_modal=True
                 )
             messages.success(request, 'Confirmed.')
             return redirect('spending_tracker:recurring_list')

@@ -1,0 +1,12 @@
+<div id="pending-summary"{% if oob %} hx-swap-oob="true"{% endif %}>
+    {% if pending_total %}
+        <p class="row-hint mb-1">{{ pending_total }} awaiting approval</p>
+        <p class="row-hint touch-only">Tap a row to review · swipe left to skip</p>
+    {% else %}
+        <div class="alert alert-info">
+            <h5>All caught up</h5>
+            <p class="mb-2">Nothing is waiting for approval.</p>
+            <a href="{% url 'spending_tracker:recurring_list' %}" class="btn btn-primary btn-sm">Back to Recurring Transactions</a>
+        </div>
+    {% endif %}
+</div>
