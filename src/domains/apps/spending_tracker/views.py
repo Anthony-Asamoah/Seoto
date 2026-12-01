@@ -25,7 +25,7 @@ from .models import (
     Account, Transaction, Category, Tag, UserPreferences, CURRENCY_SYMBOLS, TransactionModeChoices,
     RecurringTransaction, RecurringTransactionOccurrence, RecurringOccurrenceStatusChoices,
 )
-from .services import process_due_occurrences
+from .services import process_due_occurrences, restore_skipped_occurrences, skip_pending_occurrences
 
 # Configure logger
 logger = logging.getLogger(__name__)
@@ -1739,10 +1739,10 @@ def _pending_occurrences_for(user):
     return RecurringTransactionOccurrence.objects.filter(
         recurring_transaction__user=user,
         status=RecurringOccurrenceStatusChoices.PENDING,
-    ).select_related('recurring_transaction')
+    ).select_related('recurring_transaction', 'recurring_transaction__account')
 
 
-def _pending_section_response(request, toast=None, close_modal=False):
+def _pending_section_response(request, toast=None, close_modal=False, undo=None):
     """The pending-approval block as an out-of-band swap.
 
     Every htmx action on the recurring list answers with this, so the requesting
@@ -1759,6 +1759,8 @@ def _pending_section_response(request, toast=None, close_modal=False):
     triggers = {}
     if toast:
         triggers['stToast'] = {'level': toast[0], 'text': toast[1]}
+        if undo:
+            triggers['stToast']['undo'] = undo
     if close_modal:
         triggers['closeOccurrenceModal'] = True
     if triggers:
@@ -1859,6 +1861,36 @@ def delete_recurring_transaction(request, pk):
     recurring_transaction.delete()
     messages.success(request, 'Recurring transaction deleted.')
     return redirect('spending_tracker:recurring_list')
+
+
+def _posted_occurrence_ids(request):
+    return [int(value) for value in request.POST.getlist('occurrence_ids') if value.isdigit()]
+
+
+@login_required
+@require_http_methods(["POST"])
+def skip_pending_occurrences_bulk(request):
+    """Skip exactly the occurrences the clear-all modal sent; the response offers an undo for that batch."""
+    skipped_ids = skip_pending_occurrences(request.user, _posted_occurrence_ids(request))
+    count = len(skipped_ids)
+    text = f'Skipped {count} pending approval{"s" if count != 1 else ""}.' if count else 'Nothing left to skip.'
+    if request.headers.get('HX-Request') != 'true':
+        messages.success(request, text)
+        return redirect('spending_tracker:recurring_list')
+    undo = {'url': reverse('spending_tracker:restore_skipped_occurrences'), 'ids': skipped_ids} if count else None
+    return _pending_section_response(request, toast=('success', text), undo=undo)
+
+
+@login_required
+@require_http_methods(["POST"])
+def restore_skipped_occurrences_bulk(request):
+    restored = restore_skipped_occurrences(request.user, _posted_occurrence_ids(request))
+    text = f'Restored {restored} pending approval{"s" if restored != 1 else ""}.' if restored else 'Too late to undo.'
+    level = 'success' if restored else 'info'
+    if request.headers.get('HX-Request') != 'true':
+        getattr(messages, level)(request, text)
+        return redirect('spending_tracker:recurring_list')
+    return _pending_section_response(request, toast=(level, text))
 
 
 @login_required
