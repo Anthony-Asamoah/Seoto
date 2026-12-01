@@ -1,5 +1,6 @@
 __all__ = [
     "csrf_failure",
+    "error400",
     "error403",
     "error404",
     "error500",
@@ -15,7 +16,7 @@ __all__ = [
 ]
 
 from domains.home.views.dash import dashboard
-from domains.home.views.error_handlers import csrf_failure, error500, error404, error403
+from domains.home.views.error_handlers import csrf_failure, error500, error404, error403, error400
 from domains.home.views.index import Home, Apps
 from domains.home.views.incoming import incoming
 from domains.home.views.monitoring import (

@@ -1,9 +1,10 @@
 import re
 from urllib.parse import urlsplit
 
-from django.http import JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import render
+from django.template.loader import render_to_string
 
 # Fields we refuse to echo back into the retry page's HTML — the page would put them
 # in the DOM, in view-source and in the bfcache copy of the page.
@@ -14,6 +15,11 @@ FORM_CONTENT_TYPES = ('application/x-www-form-urlencoded', 'multipart/form-data'
 # Enough for any form in the app; keeps a huge POST from being rebuilt into a huge page.
 MAX_RETRY_FIELDS = 100
 MAX_RETRY_PAYLOAD_CHARS = 100_000
+
+
+def error400(request, exception=None):
+    # No request in the render: after a DisallowedHost, touching it raises again.
+    return HttpResponseBadRequest(render_to_string('home/400.html'))
 
 
 def error403(request, exception=None):
