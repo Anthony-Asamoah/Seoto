@@ -12,6 +12,14 @@ priority_choices = (
 	('Low', 'Low')
 )
 
+_NOTES_ATTRIBUTES = {**nh3.ALLOWED_ATTRIBUTES, '*': {'class'}}
+
+
+def clean_notes_html(html: str | None, *, allow_links: bool = True) -> str:
+	tags = nh3.ALLOWED_TAGS if allow_links else nh3.ALLOWED_TAGS - {'a'}
+	return nh3.clean(html or '', tags=tags, attributes=_NOTES_ATTRIBUTES)
+
+
 tracker_category_choices = (
 	('Anime', 'Anime'),
 	('Movie', 'Movie'),
@@ -83,7 +91,11 @@ class todo(models.Model):
 
 	@property
 	def notes_preview_html(self) -> str:
-		return nh3.clean(self.notes or '', tags=nh3.ALLOWED_TAGS - {'a'})
+		return clean_notes_html(self.notes, allow_links=False)
+
+	@property
+	def notes_editor_html(self) -> str:
+		return clean_notes_html(self.notes)
 
 	class Meta:
 		permissions = [('view_all_todo', 'Can view all todo records')]

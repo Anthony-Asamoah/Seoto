@@ -11,7 +11,7 @@ from django.utils.dateparse import parse_datetime
 from django.views import View
 from django.views.decorators.http import require_http_methods
 
-from .models import todo, tracker, todo_form, tracker_form, tracker_category_choices
+from .models import clean_notes_html, todo, tracker, todo_form, tracker_form, tracker_category_choices
 from .utils import todo_form_validation, tracker_form_validation
 
 
@@ -82,7 +82,7 @@ class JotterView(View):
                         'form': form,
                         'item': item,
                         'reminder': request.POST.get('reminder', ''),
-                        'notes_for_editor': request.POST.get('notes', item.notes or ''),
+                        'notes_for_editor': clean_notes_html(request.POST.get('notes', item.notes)),
                         'conflict': True,
                     }
                     return render(request, 'apps/jotter/edit_todo.html', context)
@@ -98,7 +98,7 @@ class JotterView(View):
             'form': default_form,
             'item': item,
             'reminder': formatted_reminder,
-            'notes_for_editor': item.notes,
+            'notes_for_editor': item.notes_editor_html,
         }
         return render(request, 'apps/jotter/edit_todo.html', context)
 
