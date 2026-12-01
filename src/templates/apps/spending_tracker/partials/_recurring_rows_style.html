@@ -445,25 +445,80 @@
     overscroll-behavior: contain;
 }
 
-.clear-group { animation: clear-group-in 0.22s ease-in-out both; }
-.clear-group + .clear-group { margin-top: 12px; }
+.clear-group {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.6);
+    animation: clear-group-in 0.22s ease-in-out both;
+}
+.clear-group + .clear-group { margin-top: 8px; }
 
 .clear-group-head {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 6px 12px;
+    padding: 0 0 0 14px;
+}
+.clear-group-head .clear-check { margin-top: 0; }
+
+.clear-group-toggle {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px 12px 0;
+    border: 0;
+    border-radius: 0 16px 16px 0;
+    background: transparent;
+    text-align: left;
     font-family: 'Fraunces', serif;
     font-style: italic;
     font-weight: 600;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
+    color: var(--ink);
+}
+.clear-group-toggle:focus-visible { outline: 2px solid var(--mode); outline-offset: -2px; }
+
+.clear-group-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.clear-group-count {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-style: normal;
+    font-size: 0.72rem;
+    letter-spacing: 0;
+    text-transform: none;
     color: var(--ink-soft);
-    cursor: pointer;
 }
 
-.clear-group-count { margin-left: auto; font-family: 'JetBrains Mono', monospace; font-style: normal; }
+.clear-group-chevron {
+    flex-shrink: 0;
+    font-size: 0.7rem;
+    color: var(--ink-soft);
+    transition: transform 0.28s ease-in-out;
+}
+.clear-group.is-open .clear-group-chevron { transform: rotate(180deg); }
+
+.clear-group-body {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.28s ease-in-out;
+}
+.clear-group.is-open .clear-group-body { grid-template-rows: 1fr; }
+
+.clear-group-items {
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 6px;
+}
+.clear-group.is-open .clear-group-items {
+    padding-bottom: 6px;
+    border-top: 1px dashed var(--line);
+}
 
 .clear-item {
     display: flex;
@@ -564,6 +619,7 @@
 
 @media (prefers-reduced-motion: reduce) {
     .clear-group, .swipe-container.is-clearing { animation: none; }
+    .clear-group-body, .clear-group-chevron { transition: none; }
     #clearPendingModal.fade .modal-dialog { transition: none; }
     .clear-chip, .clear-segment, .clear-item, .clear-pending-btn { transition: none; }
 }
