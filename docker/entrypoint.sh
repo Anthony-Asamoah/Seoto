@@ -22,7 +22,7 @@ if [ "$1" = "gunicorn" ] && [ "${RUN_WORKER:-0}" = "1" ]; then
         done &
     fi
     while true; do
-        celery -A config worker --beat --schedule=/tmp/celerybeat-schedule --loglevel=INFO --concurrency=1 || true
+        celery -A config worker --beat --schedule=/tmp/celerybeat-schedule --loglevel=INFO --concurrency=1 --max-tasks-per-child=500 || true
         sleep 5
     done &
 fi

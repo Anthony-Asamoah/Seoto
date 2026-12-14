@@ -19,7 +19,8 @@ FROM python:3.13-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/app/.venv/bin:$PATH" \
-    STATIC_STORAGE=LOCAL
+    STATIC_STORAGE=LOCAL \
+    MALLOC_ARENA_MAX=2
 
 # Used only when RUN_WORKER=1 and no REDIS_URL is given (see entrypoint).
 RUN apt-get update \
@@ -41,4 +42,4 @@ COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint
 USER app
 EXPOSE 8000
 ENTRYPOINT ["entrypoint"]
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--threads", "8", "--timeout", "60", "--access-logfile", "-"]
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--threads", "8", "--timeout", "60", "--max-requests", "200", "--max-requests-jitter", "20", "--access-logfile", "-"]
