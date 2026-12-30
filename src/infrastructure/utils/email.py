@@ -55,7 +55,7 @@ def _logo():
     return _logo_bytes
 
 
-def send_branded_email(subject, template, context, to, text_body=None, fail_silently=False):
+def send_branded_email(subject, template, context, to, text_body=None, fail_silently=False, reply_to=None):
     """Render `template` against `context` and send it to `to`.
 
     `app_domain` is always injected — base_email.html's footer link is blank without it.
@@ -78,6 +78,7 @@ def send_branded_email(subject, template, context, to, text_body=None, fail_sile
         body=text_body or strip_tags(html_body),
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=recipients,
+        reply_to=reply_to,
     )
     message.attach_alternative(html_body, 'text/html')
 

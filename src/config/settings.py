@@ -89,6 +89,7 @@ INSTALLED_APPS = [
     'domains.apps.blog',
     'domains.apps.spending_tracker',
     'domains.apps.generate_invoice',
+    'domains.onboarding.apps.OnboardingConfig',
     'domains.theme',
     'domains.pwa',
 
@@ -220,6 +221,8 @@ RATE_LIMIT_CONFIG = {
     # Matched exactly, and the frontend posts without the trailing slash.
     '/v1/consultations': {'max_requests': 5, 'window': 300},
     '/v1/consultations/': {'max_requests': 5, 'window': 300},
+    '/onboarding/': {'max_requests': 5, 'window': 600},
+    '/onboarding/uploads/': {'max_requests': 5, 'window': 600},
 }
 
 # Password validation
@@ -312,6 +315,7 @@ EMAIL_HOST_USER = config('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = config('EMAIL_PASSWORD')
 EMAIL_USE_TLS = config('EMAIL_USE_TLS', cast=bool)
 DEFAULT_FROM_EMAIL = config('EMAIL_HOST_USER')
+ONBOARDING_EMAIL = config('ONBOARDING_EMAIL', default='anthonyasamoah48@gmail.com')
 
 # Theme feature flag
 IS_THEME_ENABLED = config('IS_THEME_ENABLED', default=False, cast=bool)
