@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#faf7f0">
+<title>Get a website | Seoto</title>
+<meta name="description" content="Tell us about your business and we will build your website.">
+{% load static %}
+<link rel="icon" type="image/svg+xml" href="{% static 'img/onboarding-app-icon.svg' %}">
+<style>
+  :root { --bg:#faf7f0; --card:#fff; --ink:#1d1b16; --muted:#625d53; --line:#d8d2c4; --brand:#1f4d2b; --soft:#e8f0e9; --bad:#a12618; --ease-out:cubic-bezier(0.23,1,0.32,1); }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,sans-serif; -webkit-tap-highlight-color:transparent; }
+  header { position:sticky; top:0; z-index:2; background:var(--bg); padding:calc(env(safe-area-inset-top) + 10px) 20px 8px; }
+  .bar { height:6px; border-radius:6px; background:var(--line); overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--brand); transform:scaleX(0); transform-origin:left; transition:transform .3s var(--ease-out); }
+  header p { margin:6px 0 0; font-size:13px; color:var(--muted); display:flex; justify-content:space-between; gap:12px; }
+  main { max-width:34rem; margin:0 auto; padding:12px 20px 130px; }
+  h1 { font-size:27px; line-height:1.2; margin:8px 0 8px; }
+  h1:focus { outline:none; }
+  h2 { font-size:17px; margin:26px 0 8px; }
+  .lead { color:var(--muted); margin:0 0 20px; }
+  label.field { display:block; margin:0 0 16px; font-weight:600; }
+  label.field small, .hint { display:block; font-weight:400; font-size:13px; color:var(--muted); }
+  input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select {
+    width:100%; margin-top:6px; min-height:50px; padding:12px 14px; font:inherit; color:inherit;
+    background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  textarea { min-height:104px; resize:vertical; }
+  :focus-visible { outline:3px solid var(--brand); outline-offset:2px; }
+  .choice { display:flex; gap:14px; align-items:center; padding:14px; margin-bottom:10px; background:var(--card);
+    border:2px solid var(--line); border-radius:14px; cursor:pointer; min-height:64px; }
+  .choice:has(:checked) { border-color:var(--brand); background:var(--soft); }
+  .choice input { width:22px; height:22px; flex:none; accent-color:var(--brand); }
+  .choice b { display:block; }
+  .choice span span { font-size:14px; color:var(--muted); }
+  .swatches { display:flex; margin-left:auto; flex:none; }
+  .swatches i { width:22px; height:22px; border-radius:50%; margin-left:-6px; border:2px solid #fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 14px 0; margin-bottom:12px; }
+  button { font:inherit; font-weight:600; min-height:52px; border-radius:14px; border:2px solid var(--brand); padding:10px 18px;
+    background:var(--brand); color:#fff; cursor:pointer; }
+  button.quiet { background:transparent; color:var(--brand); }
+  button.link { border:0; background:none; color:var(--brand); min-height:44px; padding:6px 0; text-decoration:underline; }
+  .add { width:100%; border-style:dashed; }
+  .drop { display:flex; align-items:center; justify-content:center; min-height:96px; border:2px dashed var(--line);
+    border-radius:14px; background:var(--card); font-weight:600; color:var(--brand); cursor:pointer; margin-bottom:12px; text-align:center; padding:12px; }
+  .drop:focus-within { outline:3px solid var(--brand); }
+  .drop input { position:absolute; opacity:0; width:1px; height:1px; }
+  .card img, .card video { display:block; width:100%; max-height:220px; object-fit:contain; border-radius:10px; margin-bottom:8px; background:#eee; }
+  footer { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line);
+    padding:12px 20px calc(env(safe-area-inset-bottom) + 12px); }
+  footer div { max-width:34rem; margin:0 auto; display:flex; gap:10px; }
+  #next { flex:1; }
+  #error { color:var(--bad); font-weight:600; margin:0 0 12px; }
+  dl { margin:0; } dt { font-size:13px; color:var(--muted); } dd { margin:0 0 10px; overflow-wrap:anywhere; white-space:pre-line; }
+  .review { display:flex; justify-content:space-between; align-items:center; }
+  .review h2 { margin:0; }
+
+  /* motion: page slides, press feedback, items arriving and leaving */
+  header { view-transition-name:top; } footer { view-transition-name:bottom; } #screen { view-transition-name:screen; }
+  ::view-transition { pointer-events:none; }
+  ::view-transition-group(top), ::view-transition-group(bottom) { z-index:2; }
+  /* the bars stay put: show only their new state, so button labels never ghost over each other */
+  ::view-transition-old(top), ::view-transition-old(bottom) { display:none; }
+  ::view-transition-new(top), ::view-transition-new(bottom) { animation:none; }
+  ::view-transition-old(screen) { animation:.14s var(--ease-out) both leave; }
+  ::view-transition-new(screen) { animation:.26s var(--ease-out) .04s both arrive; }
+  :root { --shift:28px; } :root.backwards { --shift:-28px; }
+  @keyframes leave { to { opacity:0; transform:translateX(calc(var(--shift) * -1)); } }
+  @keyframes arrive { from { opacity:0; transform:translateX(var(--shift)); } }
+  @keyframes rise { from { opacity:0; transform:translateY(10px) scale(.97); } }
+  @keyframes shake { 25% { transform:translateX(-6px); } 50% { transform:translateX(5px); } 75% { transform:translateX(-3px); } }
+  @keyframes draw { to { stroke-dashoffset:0; } }
+  button, .choice, .drop { transition:transform .14s var(--ease-out), background-color .15s ease, border-color .15s ease; }
+  button:active, .drop:active { transform:scale(.97); }
+  .choice:active { transform:scale(.98); }
+  .stagger > *, .pop { animation:.3s var(--ease-out) both rise; }
+  #error { animation:.3s var(--ease-out) shake; }
+  .done { display:block; width:88px; margin:28px auto 12px; fill:none; stroke:var(--brand); stroke-width:4;
+    stroke-linecap:round; stroke-linejoin:round; animation:.4s var(--ease-out) both rise; }
+  .done path { stroke-dasharray:1; stroke-dashoffset:1; animation:.35s var(--ease-out) .25s forwards draw; }
+  #sent { text-align:center; }
+  .app-icon { display:block; border-radius:22px; margin:8px 0 16px; }
+  .kept { margin:0 0 8px; overflow-wrap:anywhere; }
+  .hp-field { position:absolute; left:-9999px; }
+  .recaptcha-note { font-size:12px; color:var(--muted); margin-top:20px; }
+  .recaptcha-note a { color:inherit; }
+  .grecaptcha-badge { visibility:hidden; }
+  @media (prefers-reduced-motion: reduce) {
+    :root, :root.backwards { --shift:0px; }
+    .bar i, button, .choice, .drop { transition-property:background-color, border-color; }
+    button:active, .drop:active, .choice:active { transform:none; }
+    .stagger > *, .pop, .done { animation-name:fade; }
+    #error { animation:none; }
+    .done path { stroke-dashoffset:0; animation:none; }
+  }
+  @keyframes fade { from { opacity:0; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <p><span id="where"></span><span id="saved" aria-live="polite"></span></p>
+</header>
+<main>
+  <form id="screen" novalidate></form>
+  <input class="hp-field" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+</main>
+<footer><div>
+  <button type="button" class="quiet" id="back">Back</button>
+  <button type="submit" form="screen" id="next">Continue</button>
+</div></footer>
+
+<script src="{% static 'js/csrf.js' %}"></script>
+{% if recaptcha_site_key %}<script src="https://www.google.com/recaptcha/api.js?render={{ recaptcha_site_key }}" async></script>{% endif %}
+<script>
+'use strict';
+const ICON = '{% static 'img/onboarding-app-icon.svg' %}';
+const SITE_KEY = '{{ recaptcha_site_key|default_if_none:""|escapejs }}';
+// name, colours: must match THEMES in Landing Factory's studio/core.py, which imports these answers
+const THEMES = [
+  ['Forest and clay', '#1f4d2b', '#c8321e', '#fbf6ea'],
+  ['Lagoon and pepper', '#14455a', '#97450a', '#fbf7ee'],
+  ['Kente gold', '#1c1a17', '#b8860b', '#fffaf0'],
+  ['Plum and blush', '#4a1942', '#c2185b', '#fdf6f8'],
+  ['Slate and citrus', '#22313f', '#e07a1f', '#f6f7f8'],
+];
+const PARTS = [
+  ['about', 'Our story', 'Who you are and why people choose you'],
+  ['menu', 'Menu or price list', 'What you sell, with prices'],
+  ['gallery', 'Photo gallery', 'Your work, food, products or space'],
+  ['packages', 'Packages', 'Bundles or plans people can pick from'],
+  ['testimonials', 'Customer reviews', 'Kind words from real customers'],
+  ['locations', 'Locations and hours', 'Where to find you and when'],
+  ['faq', 'Common questions', 'Answers to what people always ask'],
+  ['enquiries', 'Contact form', 'Visitors send you a message'],
+];
+const MAX_PHOTOS = 8;
+
+let state = { v: 1, components: ['about', 'gallery', 'enquiries'], theme: THEMES[0][0], gallery: [] };
+let current = 'welcome';
+let returnToReview = false;
+
+// ---- autosave (IndexedDB, because photos do not fit in localStorage)
+const store = new Promise(done => {
+  try {
+    const open = indexedDB.open('intake', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('kv');
+    open.onsuccess = () => done(open.result);
+    open.onerror = () => done(null);
+  } catch { done(null); }
+});
+let saveTimer;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const db = await store;
+    const note = document.getElementById('saved');
+    if (!db) { note.textContent = 'Not saved: keep this page open'; return; }
+    const tx = db.transaction('kv', 'readwrite');
+    tx.objectStore('kv').put(state, 'state');
+    tx.oncomplete = () => { note.textContent = 'Saved on this phone'; };
+    tx.onerror = tx.onabort = () => { note.textContent = 'Not saved: keep this page open'; };
+  }, 300);
+}
+async function restore() {
+  const db = await store;
+  if (!db) return;
+  await new Promise(done => {
+    const get = db.transaction('kv').objectStore('kv').get('state');
+    get.onsuccess = () => { if (get.result?.v === 1) state = get.result; done(); };
+    get.onerror = done;
+  });
+}
+
+// ---- building blocks (text only ever goes in as text, never as HTML)
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(c => c !== null));
+  return node;
+}
+// fades a card away before the data behind it is removed
+async function vanish(button, remove) {
+  button.disabled = true;
+  await button.closest('.card').animate({ opacity: 0, transform: 'scale(.95)' }, { duration: 150, easing: 'ease-out', fill: 'forwards' }).finished;
+  remove();
+}
+const fresh = new Set(); // pictures added since the last draw, the only ones that animate in
+function field(obj, key, label, { hint, area, options, ...attrs } = {}) {
+  const input = el(area ? 'textarea' : options ? 'select' : 'input');
+  if (options) input.append(...options.map(([value, text]) => el('option', { value, textContent: text })));
+  for (const [name, value] of Object.entries(attrs)) input.setAttribute(name, value);
+  input.value = obj[key] ?? (options ? options[0][0] : '');
+  if (options) obj[key] = input.value;
+  input.addEventListener('input', () => { obj[key] = input.value; save(); });
+  return el('label', { className: 'field' }, label, hint ? el('small', { textContent: hint }) : null, input);
+}
+function choice(type, name, value, checked, title, text, extra, onchange) {
+  const input = el('input', { type, name, value, checked });
+  input.addEventListener('change', () => { onchange(input.checked); save(); });
+  return el('label', { className: 'choice' }, input, el('span', {}, el('b', { textContent: title }),
+    text ? el('span', { textContent: text }) : null), extra);
+}
+function list(key, noun, fields, max = 30) {
+  const rows = state[key] ??= [{}];
+  const box = el('div');
+  const draw = added => {
+    box.replaceChildren(...rows.map(row => el('div', { className: row === added ? 'card pop' : 'card' },
+      ...fields.map(([name, label, attrs]) => field(row, name, label, attrs)),
+      el('button', { type: 'button', className: 'link', textContent: `Remove this ${noun}`,
+        onclick: e => vanish(e.target, () => { rows.splice(rows.indexOf(row), 1); save(); draw(); }) }))));
+    if (rows.length < max) box.append(el('button', { type: 'button', className: 'quiet add', textContent: `+ Add ${rows.length ? 'another' : 'a'} ${noun}`,
+      onclick: () => { const row = {}; rows.push(row); save(); draw(row); box.querySelectorAll('.card')[rows.length - 1].querySelector('input,textarea').focus(); } }));
+  };
+  draw();
+  return box;
+}
+
+// ---- photos: shrunk on the phone, which also removes the location stored inside them
+async function shrink(file, keepPng) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = el('canvas', { width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale) });
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL(keepPng && file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.8);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function picker(text, multiple, keepPng, add, addVideo) {
+  const input = el('input', { type: 'file', accept: addVideo ? 'image/*,.heic,.heif,video/*,.mov' : 'image/*,.heic,.heif', multiple });
+  const label = el('label', { className: 'drop' }, el('span', { textContent: text }), input);
+  input.addEventListener('change', async () => {
+    const files = [...input.files];
+    label.firstChild.textContent = 'Adding…';
+    let failed = 0, problem = '';
+    for (const file of files) {
+      if (addVideo && isVideo(file)) {
+        const clip = typed(file, /\.mov$/i.test(file.name) ? 'video/quicktime' : /\.webm$/i.test(file.name) ? 'video/webm' : 'video/mp4');
+        try { checkVideo(clip); fresh.add(clip); addVideo(clip); } catch (error) { problem = error.message; }
+        continue;
+      }
+      let data;
+      try { data = await shrink(file, keepPng); } catch {
+        if (!isHeic(file)) { failed++; continue; }
+        try { data = keepOriginal(file); } catch (error) { problem = error.message; continue; }
+      }
+      fresh.add(data);
+      add(data);
+    }
+    save();
+    render(false);
+    if (failed) problem = `${failed} file(s) could not be read. Try a JPEG or PNG picture, or a screenshot of it.`;
+    if (problem) fail(problem);
+  });
+  return label;
+}
+function single(key, title, text, keepPng, videoKey) {
+  const video = videoKey && state[videoKey];
+  const file = video || state[key];
+  const remove = e => vanish(e.target, () => { delete state[key]; delete state[videoKey]; save(); render(false); });
+  return [el('h2', { textContent: title }), file
+    ? el('div', { className: fresh.has(file) ? 'card pop' : 'card' }, video ? player(video) : preview(file, title),
+        el('button', { type: 'button', className: 'link', textContent: video ? 'Remove video' : 'Remove picture', onclick: remove }))
+    : picker(text, false, keepPng, data => { state[key] = data; }, videoKey && (clip => { state[videoKey] = clip; }))];
+}
+
+// ---- videos are kept as files; limits match domains/onboarding/uploads.py
+const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'];
+const MAX_VIDEO_MB = 100, MAX_HEIC_MB = 20, MAX_VIDEOS = 3;
+const videoUrls = new WeakMap();
+const videoCount = () => state.gallery.filter(item => item.video).length + (state.hero_video ? 1 : 0);
+function player(file) {
+  if (!videoUrls.has(file)) videoUrls.set(file, URL.createObjectURL(file));
+  return el('video', { src: videoUrls.get(file), controls: true, playsInline: true, preload: 'metadata' });
+}
+const isVideo = file => file.type.startsWith('video/') || /\.(mov|mp4|webm)$/i.test(file.name);
+// some browsers give iPhone files no type at all, so fall back to the name
+const typed = (file, type) => file.type ? file : new File([file], file.name, { type });
+const isHeic = file => /^image\/hei[cf]$/.test(file.type) || /\.(heic|heif)$/i.test(file.name);
+// an iPhone photo this browser cannot open is sent as it is and converted on our side
+function keepOriginal(file) {
+  if (file.size > MAX_HEIC_MB * 1024 * 1024) throw new Error(`${file.name} is over ${MAX_HEIC_MB} MB.`);
+  return typed(file, `image/${/\.heif$/i.test(file.name) ? 'heif' : 'heic'}`);
+}
+function preview(value, alt) {
+  return typeof value === 'string' ? el('img', { src: value, alt })
+    : el('p', { className: 'kept', textContent: `\u2713 ${value.name} added. This browser cannot show it, but we can.` });
+}
+function checkVideo(file) {
+  if (!VIDEO_TYPES.includes(file.type)) throw new Error(`${file.name}: use an MP4, MOV or WebM video.`);
+  if (file.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error(`${file.name} is over ${MAX_VIDEO_MB} MB. Send a shorter clip.`);
+  if (videoCount() >= MAX_VIDEOS) throw new Error(`You can add up to ${MAX_VIDEOS} videos.`);
+}
+
+// ---- screens: [id, title, lead, content()], some only when that part was picked
+const has = part => () => state.components.includes(part);
+const SCREENS = [
+  { id: 'welcome', title: "Let's build your website", lead: 'Answer a few simple questions and we do the rest.', body: () => [
+    el('p', { textContent: 'It takes about 10 minutes. Have these nearby if you can:' }),
+    el('ul', {}, ...['Your phone number and email', 'Your prices or services', 'Your logo and a few good photos'].map(t => el('li', { textContent: t }))),
+    el('p', { className: 'hint', textContent: 'Your answers are saved on this phone, so you can stop and come back. Nothing is sent until you press Send at the end. Not sure about something? Skip it and we will ask you later.' }),
+  ] },
+  { id: 'business', title: 'Your business', lead: 'The basics people see first.', body: () => [
+    field(state, 'brand_name', 'Business name', { required: '', maxlength: 120, autocomplete: 'organization' }),
+    field(state, 'description', 'What do you do, in one sentence?', { required: '', maxlength: 200, area: true, placeholder: 'e.g. Fresh kenkey and smoked fish, delivered across Accra.' }),
+    field(state, 'hero_title', 'A headline or slogan', { maxlength: 120, hint: 'Optional. The big words at the top of your site.' }),
+  ] },
+  { id: 'contact', title: 'How do customers reach you?', lead: 'We only show what you fill in.', body: () => [
+    field(state, 'phone', 'Phone number', { type: 'tel', maxlength: 30, autocomplete: 'tel' }),
+    field(state, 'whatsapp', 'WhatsApp number', { type: 'tel', maxlength: 30, hint: 'With the country code, e.g. +233 20 000 0000' }),
+    field(state, 'email', 'Email', { type: 'email', required: '', maxlength: 254, autocomplete: 'email', hint: 'Messages from your website go here.' }),
+    field(state, 'city', 'Town or city', { maxlength: 80, autocomplete: 'address-level2' }),
+    field(state, 'address', 'Street address', { maxlength: 255, autocomplete: 'street-address' }),
+    field(state, 'instagram', 'Instagram', { maxlength: 100, hint: 'Your username or page link', autocapitalize: 'none' }),
+    field(state, 'facebook', 'Facebook', { maxlength: 150, hint: 'Your page name or link', autocapitalize: 'none' }),
+  ] },
+  { id: 'parts', title: 'What should your site have?', lead: 'Tick what you want. We only ask about those.', body: () =>
+    PARTS.map(([id, title, text]) => choice('checkbox', 'part', id, state.components.includes(id), title, text, null, on => {
+      state.components = PARTS.map(p => p[0]).filter(p => p === id ? on : state.components.includes(p));
+      progress();
+    })) },
+  { id: 'about', title: 'Your story', lead: 'Write like you talk. We can tidy it up.', when: has('about'), body: () => [
+    field(state, 'story', 'How did you start, and what makes you different?', { area: true, maxlength: 3000 }),
+    field(state, 'signature', 'Who is speaking?', { maxlength: 120, placeholder: 'e.g. Ama, owner' }),
+    el('h2', { textContent: 'Things you promise customers' }),
+    list('values', 'promise', [['title', 'Promise', { maxlength: 60, placeholder: 'e.g. Always fresh' }], ['body', 'One sentence about it', { area: true, maxlength: 300 }]], 3),
+  ] },
+  { id: 'menu', title: 'What do you sell?', lead: 'Add your main items. A few is enough.', when: has('menu'), body: () => [
+    list('menu', 'item', [['name', 'Item', { maxlength: 120 }], ['price', 'Price', { maxlength: 40, placeholder: 'e.g. GHS 25' }], ['description', 'Short description', { maxlength: 200 }]]),
+  ] },
+  { id: 'packages', title: 'Your packages', lead: 'The bundles or plans people choose from.', when: has('packages'), body: () => [
+    list('packages', 'package', [['name', 'Package name', { maxlength: 60 }], ['price_label', 'Price', { maxlength: 60 }], ['includes', "What's included", { area: true, maxlength: 1000, hint: 'One thing per line' }]], 6),
+  ] },
+  { id: 'testimonials', title: 'What customers say', lead: 'Only real words from real customers, shared with their permission.', when: has('testimonials'), body: () => [
+    list('testimonials', 'review', [['name', 'Customer name', { maxlength: 80 }], ['location', 'Where they are from', { maxlength: 80 }], ['comment', 'What they said', { area: true, maxlength: 1000 }],
+      ['rating', 'Stars they gave', { options: [['5', '5 stars'], ['4', '4 stars'], ['3', '3 stars'], ['2', '2 stars'], ['1', '1 star']] }]], 9),
+  ] },
+  { id: 'locations', title: 'Where can people find you?', lead: 'Add each shop or branch.', when: has('locations'), body: () => [
+    list('locations', 'location', [['name', 'Branch name', { maxlength: 120 }], ['address', 'Address', { maxlength: 255 }], ['hours', 'Opening hours', { area: true, maxlength: 500, hint: 'e.g. Mon to Fri: 8am to 8pm' }], ['phone', 'Phone', { type: 'tel', maxlength: 30 }]], 10),
+  ] },
+  { id: 'faq', title: 'Common questions', lead: 'What do customers ask you again and again?', when: has('faq'), body: () => [
+    list('faq', 'question', [['question', 'Question', { maxlength: 255 }], ['answer', 'Your answer', { area: true, maxlength: 1500 }]]),
+  ] },
+  { id: 'enquiries', title: 'Your contact form', lead: 'What do people usually write to you about?', when: has('enquiries'), body: () => [
+    field(state, 'subjects', 'Reasons to get in touch', { area: true, maxlength: 400, hint: 'One per line', placeholder: 'Place an order\nAsk about prices\nSomething else' }),
+  ] },
+  { id: 'look', title: 'Pick a look', lead: 'Choose colours you like. They can be changed later.', body: () => [
+    ...THEMES.map(([name, ...colours]) => choice('radio', 'theme', name, state.theme === name, name, '',
+      el('span', { className: 'swatches', ariaHidden: 'true' }, ...colours.map(c => { const dot = el('i'); dot.style.background = c; return dot; })),
+      () => { state.theme = name; })),
+  ] },
+  { id: 'photos', title: 'Your pictures and videos', lead: `Bright, clear photos work best. Videos up to ${MAX_VIDEO_MB} MB. All of this is optional.`, body: () => {
+    const gallery = has('gallery')() ? [
+      el('h2', { textContent: `Gallery photos and videos (up to ${MAX_PHOTOS})` }),
+      ...state.gallery.map((photo, i) => el('div', { className: fresh.has(photo.video || photo.src) ? 'card pop' : 'card' },
+        photo.video ? player(photo.video) : preview(photo.src, photo.caption || `Photo ${i + 1}`),
+        field(photo, 'caption', 'What does it show?', { maxlength: 120 }),
+        el('button', { type: 'button', className: 'link', textContent: photo.video ? 'Remove video' : 'Remove photo', onclick: e => vanish(e.target, () => { state.gallery.splice(state.gallery.indexOf(photo), 1); save(); render(false); }) }))),
+      state.gallery.length < MAX_PHOTOS ? picker('+ Add photos or videos', true, false,
+        src => { if (state.gallery.length < MAX_PHOTOS) state.gallery.push({ src }); },
+        video => { if (state.gallery.length < MAX_PHOTOS) state.gallery.push({ video }); }) : null,
+    ] : [];
+    return [...single('logo', 'Logo', '+ Add your logo', true), ...single('hero', 'Main photo or video', '+ Add the photo or video for the top of your site', false, 'hero_video'),
+      ...(has('about')() ? single('story_photo', 'Photo of you or your team', '+ Add a photo', false) : []), ...gallery];
+  } },
+  { id: 'review', title: 'Check and send', lead: 'Tap Change to fix anything.', body: () => [
+    ...active().filter(s => !['welcome', 'review', 'send'].includes(s.id)).map(summary),
+    field(state, 'notes', 'Anything else we should know?', { area: true, maxlength: 2000, hint: 'Sites you like, your web address, a deadline…' }),
+  ] },
+  { id: 'send', title: 'Send it to us', lead: 'One last tap and your answers come straight to us.', body: () => [
+    el('button', { type: 'button', className: 'add', id: 'send', textContent: 'Send my answers', onclick: send }),
+    el('p', { id: 'sent', role: 'status' }),
+    SITE_KEY ? recaptchaNote() : null,
+  ] },
+];
+
+function summary(screen) {
+  const rows = items => (items || []).filter(r => Object.values(r).some(v => v && v !== '5'))
+    .map(r => r.name || r.title || r.question).filter(Boolean).join('\n');
+  const values = {
+    business: [['Name', state.brand_name], ['What you do', state.description], ['Headline', state.hero_title]],
+    contact: [['Phone', state.phone], ['WhatsApp', state.whatsapp], ['Email', state.email], ['Where', [state.address, state.city].filter(Boolean).join(', ')],
+      ['Social', [state.instagram, state.facebook].filter(Boolean).join('\n')]],
+    parts: [['On your site', PARTS.filter(p => state.components.includes(p[0])).map(p => p[1]).join(', ')]],
+    about: [['Story', state.story], ['Promises', rows(state.values)]],
+    enquiries: [['Reasons', state.subjects]],
+    look: [['Colours', state.theme]],
+    photos: [['Added', [state.logo && 'Logo', state.hero && 'Main photo', state.hero_video && 'Main video', state.story_photo && 'Team photo', state.gallery.length && `${state.gallery.length} gallery`].filter(Boolean).join(', ')]],
+  }[screen.id] || [['Added', rows(state[screen.id])]];
+  return el('div', { className: 'card' },
+    el('div', { className: 'review' }, el('h2', { textContent: screen.title }),
+      el('button', { type: 'button', className: 'link', textContent: 'Change', ariaLabel: `Change: ${screen.title}`, onclick: () => { returnToReview = true; go(screen.id); } })),
+    el('dl', {}, ...values.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v || 'Skipped, we will ask later' })])));
+}
+
+// ---- sending
+function recaptchaNote() {
+  const link = (textContent, href) => el('a', { textContent, href, target: '_blank', rel: 'noopener' });
+  return el('p', { className: 'recaptcha-note' }, 'This site is protected by reCAPTCHA and the Google ',
+    link('Privacy Policy', 'https://policies.google.com/privacy'), ' and ', link('Terms of Service', 'https://policies.google.com/terms'), ' apply.');
+}
+// empty when reCAPTCHA is off or never answers; the server then decides
+function recaptchaToken() {
+  if (!SITE_KEY || !window.grecaptcha) return Promise.resolve('');
+  return new Promise(done => {
+    setTimeout(() => done(''), 4000);
+    grecaptcha.ready(() => grecaptcha.execute(SITE_KEY, { action: 'onboarding' }).then(done, () => done('')));
+  });
+}
+// every picture and video in the answers: [slot, data URL or video file, object holding it, its key]
+function attachments(answers) {
+  const found = [];
+  const add = (slot, holder, key) => { if (holder[key]) found.push({ slot, value: holder[key], holder, key }); };
+  add('logo', answers, 'logo');
+  add('hero', answers, 'hero');
+  add('hero_video', answers, 'hero_video');
+  if (answers.components.includes('about')) add('story_photo', answers, 'story_photo'); else delete answers.story_photo;
+  if (!answers.components.includes('gallery')) answers.gallery = [];
+  answers.gallery.forEach((item, i) => add(`gallery-${i + 1}`, item, item.video ? 'video' : 'src'));
+  return found;
+}
+const uploaded = new Map(); // file -> token, so trying again does not upload it twice
+function put(ticket, blob, onProgress) {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(ticket.fields)) body.append(name, value);
+  body.append('file', blob); // S3 ignores fields that come after the file
+  return new Promise((done, failed) => {
+    const request = new XMLHttpRequest(); // fetch cannot report upload progress
+    request.upload.onprogress = e => e.lengthComputable && onProgress(Math.round(100 * e.loaded / e.total));
+    request.onload = () => request.status < 300 ? done() : failed(new Error());
+    request.onerror = () => failed(new Error());
+    request.open('POST', ticket.url);
+    request.send(body);
+  });
+}
+async function post(path, body) {
+  body.append('website', document.getElementById('website').value);
+  body.append('g-recaptcha-response', await recaptchaToken());
+  const response = await csrfFetch(path, { method: 'POST', body });
+  if (response.ok) return response.json();
+  const message = response.status === 429 ? 'Too many tries. Please wait ten minutes and try again.'
+    : (await response.json().catch(() => ({}))).error || 'Something went wrong. Please try again.';
+  throw new Error(message, { cause: 'server' });
+}
+async function upload(files, status) {
+  const waiting = files.filter(f => !uploaded.has(f.value));
+  if (!waiting.length) return;
+  for (const file of waiting) file.blob = typeof file.value === 'string' ? await (await fetch(file.value)).blob() : file.value;
+  const body = new FormData();
+  body.append('brand', state.brand_name.trim());
+  body.append('files', JSON.stringify(waiting.map(f => ({ slot: f.slot, type: f.blob.type, size: f.blob.size }))));
+  const { uploads } = await post(`${location.pathname}uploads/`, body);
+  for (const [i, file] of waiting.entries()) {
+    const label = `Uploading ${i + 1} of ${waiting.length}`;
+    status(label);
+    await put(uploads[i], file.blob, percent => status(`${label}: ${percent}%`));
+    uploaded.set(file.value, uploads[i].token);
+  }
+}
+let sending = false;
+async function send(event) {
+  const button = event.target;
+  const sent = document.getElementById('sent');
+  const back = document.getElementById('back');
+  if (sending) return;
+  if (!state.brand_name?.trim() || !/^\S+@\S+\.\S+$/.test(state.email || '')) {
+    sent.textContent = 'We still need your business name and email. Tap Back to add them.';
+    return;
+  }
+  sending = true;
+  button.disabled = back.disabled = true;
+  button.textContent = 'Sending…';
+  sent.textContent = '';
+  try {
+    // a copy to fill with upload tokens; the draft on the phone keeps the files
+    const answers = { ...state, gallery: state.gallery.map(item => ({ ...item })) };
+    const files = attachments(answers);
+    await upload(files, text => { sent.textContent = `${text}. Keep this page open.`; });
+    for (const file of files) file.holder[file.key] = uploaded.get(file.value);
+    sent.textContent = '';
+    const body = new FormData();
+    body.append('answers', new Blob([JSON.stringify(answers)], { type: 'text/plain' }), 'answers.txt');
+    await post(location.pathname, body);
+    button.remove();
+    sent.innerHTML = '<svg class="done" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><path pathLength="1" d="M19 33l9 9 17-19"/></svg>'; // fixed markup only
+    sent.append('Thank you! We have your answers and will be in touch with a first look at your site.');
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = 'Try again';
+    sent.textContent = error.cause === 'server' ? error.message
+      : 'The upload did not finish. Your answers are safe on this phone; check your connection and try again.';
+  } finally {
+    sending = false;
+    back.disabled = false;
+  }
+}
+
+// ---- moving between screens
+const active = () => SCREENS.filter(s => !s.when || s.when());
+function progress() {
+  const screens = active();
+  const i = Math.max(0, screens.findIndex(s => s.id === current));
+  const percent = Math.round(100 * i / (screens.length - 1));
+  document.querySelector('.bar i').style.transform = `scaleX(${percent / 100})`;
+  document.querySelector('.bar').setAttribute('aria-valuenow', percent);
+  document.getElementById('where').textContent = i ? `Step ${i} of ${screens.length - 1}` : '';
+}
+function fail(message) {
+  document.getElementById('error')?.remove();
+  document.getElementById('screen').prepend(el('p', { id: 'error', role: 'alert', textContent: message }));
+  scrollTo(0, 0);
+}
+function render(moved = true) {
+  const screens = active();
+  const screen = screens.find(s => s.id === current) || screens[0];
+  current = screen.id;
+  const y = scrollY;
+  const title = el('h1', { textContent: screen.title, tabIndex: -1 });
+  const form = document.getElementById('screen');
+  form.dataset.screen = current;
+  form.classList.toggle('stagger', moved && ['welcome', 'parts', 'look'].includes(current));
+  const icon = current === 'welcome' ? el('img', { src: ICON, alt: '', className: 'app-icon', width: 96, height: 96 }) : '';
+  form.replaceChildren(icon, title, el('p', { className: 'lead', textContent: screen.lead }), ...screen.body().filter(Boolean));
+  [...form.children].forEach((child, i) => { child.style.animationDelay = form.classList.contains('stagger') ? `${Math.min(i, 9) * 40}ms` : ''; });
+  fresh.clear();
+  progress();
+  document.getElementById('back').hidden = current === 'welcome';
+  const next = document.getElementById('next');
+  next.hidden = current === 'send';
+  next.textContent = current === 'welcome' ? (state.brand_name ? 'Carry on' : 'Start') : returnToReview ? 'Back to summary' : 'Continue';
+  if (moved) { scrollTo(0, 0); title.focus({ preventScroll: true }); } else scrollTo(0, y);
+}
+// the hash keeps the phone's own back button working
+function go(id) { location.hash = id; }
+addEventListener('hashchange', () => {
+  const order = active().map(s => s.id);
+  const next = location.hash.slice(1) || 'welcome';
+  document.documentElement.classList.toggle('backwards', order.indexOf(next) < order.indexOf(current));
+  current = next;
+  if (current === 'review') returnToReview = false;
+  if (!document.startViewTransition) return render(); // older browsers just swap screens
+  document.startViewTransition(() => render()).ready.catch(() => {}); // rejects when a quicker tap skips it
+});
+// where the person is looking, which lags `current` for a frame during a transition: a double tap must not skip a screen
+const shown = () => active().findIndex(s => s.id === document.getElementById('screen').dataset.screen);
+
+document.getElementById('screen').addEventListener('submit', event => {
+  event.preventDefault();
+  const invalid = [...event.target.querySelectorAll('input,textarea')].find(i => !i.checkValidity() || (i.required && !i.value.trim()));
+  if (invalid) {
+    fail(invalid.type === 'email' && invalid.value ? 'That email address does not look right.' : `Please fill in: ${invalid.parentElement.firstChild.textContent}`);
+    invalid.focus();
+    return;
+  }
+  const screens = active();
+  go(returnToReview ? 'review' : screens[shown() + 1].id);
+});
+document.getElementById('back').addEventListener('click', () => {
+  const screens = active();
+  go(screens[Math.max(0, shown() - 1)].id);
+});
+
+restore().then(() => { history.replaceState(null, '', location.pathname + location.search); render(); });
+</script>
+</body>
+</html>

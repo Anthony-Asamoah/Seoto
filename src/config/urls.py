@@ -48,6 +48,7 @@ urlpatterns = [
     path('blog/', include('domains.apps.blog.urls')),
     path('spending_tracker/', include('domains.apps.spending_tracker.urls')),
     path('generate_invoice/', generate_invoice, name='generate_invoice'),
+    path('onboarding/', include('domains.onboarding.urls')),
     # PWA
     path('', include('domains.pwa.urls')),
     path('offline/', TemplateView.as_view(template_name='offline.html'), name='offline'),

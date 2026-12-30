@@ -1,0 +1,32 @@
+{% extends "emails/base_email.html" %}
+
+{% block title %}New website request{% endblock %}
+
+{% block header %}New website request{% endblock %}
+
+{% block content %}
+    <h2>{{ brand }}</h2>
+    <div class="accent-box">
+        <p style="margin: 0;"><a href="mailto:{{ email }}">{{ email }}</a>{% if phone %} &middot; <a href="tel:{{ phone }}">{{ phone }}</a>{% endif %}</p>
+    </div>
+
+    {% for heading, rows in sections %}
+        <h3>{{ heading }}</h3>
+        {% for row in rows %}
+            <div class="highlight-box" style="margin: 10px 0; padding: 14px 18px;">
+                {% for label, value in row %}
+                    <p style="margin: 0 0 8px;"><span style="font-size: 12px; color: #6b5f5a;">{{ label }}</span><br>{{ value|linebreaksbr }}</p>
+                {% endfor %}
+            </div>
+        {% endfor %}
+    {% endfor %}
+
+    <h3>Pictures and videos</h3>
+    <p>{{ file_count }} file{{ file_count|pluralize }} in <code>{{ folder }}/</code></p>
+    {% if folder_url %}<p style="word-break: break-all;"><a href="{{ folder_url }}">{{ folder_url }}</a></p>{% endif %}
+
+    <div class="divider"></div>
+    <p><a class="button" href="{{ answers_url }}">Download the answers file</a></p>
+{% endblock %}
+
+{% block fineprint %}Reply to this email to reach the client.{% endblock %}
